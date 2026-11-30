@@ -319,7 +319,7 @@ test('find places, then build a route from them', async ({ browser }) => {
 
 	// One stop could be in two places, another is just an idea: settled on the hunt
 	await org.getByText(/Park 0 challenges/).click();
-	await expect(org.getByRole('textbox', { name: 'Point 2' })).toHaveValue('Memorial');
+	await expect(org.getByRole('textbox', { name: 'Point 2', exact: true })).toHaveValue('Memorial');
 	const route = { format: 'scavenger-hunt-route', formatVersion: 1, route: { name: 'Ideas', settings: { flow: 'fixed' }, stops: [
 		{ id: 'burger', title: 'Burgers', choose: true, options: [{ name: 'Wembley', lat: -31.94, lng: 115.815 }, { name: 'North Freo', lat: -32.035, lng: 115.753 }] },
 		{ id: 'room', title: 'Escape room', choose: true }, { id: 'risky', title: 'Risky island' }, { id: 'end', points: [{ id: 'p1', name: 'Steps' }], challenges: [{ id: 'c1', kind: 'text', title: 'Count', answers: ['x'], pointId: 'p1' }], title: 'End', location: { name: 'City', lat: -31.953, lng: 115.857 } },
@@ -341,11 +341,16 @@ test('find places, then build a route from them', async ({ browser }) => {
 	const code = (await org.locator('li code').first().textContent())!;
 	await expect(org.getByRole('button', { name: 'Open the hunt' })).toBeDisabled();
 	await org.getByRole('tab', { name: 'Places (1)' }).click();
-	await expect(org.getByLabel('Place for Burgers').locator('option').first()).toHaveText(/Automatic: Wembley/);
+	await expect(org.getByLabel('Place for Burgers').locator('option').first()).toHaveText('Recommended: Wembley');
 	await org.getByRole('textbox', { name: 'Find the place' }).first().fill('fremantle');
 	await org.getByRole('button', { name: 'Search' }).first().click();
 	await org.getByRole('button', { name: /1 The Terrace/ }).click();
-	await expect(org.getByLabel('Place for Burgers').locator('option').first()).toHaveText(/Automatic: North Freo/);
+	await expect(org.getByLabel('Place for Burgers').locator('option').first()).toHaveText('Recommended: North Freo');
+	await expect(org.getByText('2.3 km from Fremantle')).toBeVisible();
+	await org.getByLabel('Place for Burgers').selectOption('0');
+	await expect(org.getByText('Recommended instead: North Freo')).toBeVisible();
+	await org.getByRole('button', { name: 'Use it' }).click();
+	await expect(org.getByText('Recommended instead')).toBeHidden();
 	await org.getByLabel('Place for Escape room').selectOption('leave-out');
 	await org.getByRole('checkbox', { name: 'Risky island' }).click();
 	await expect(org.getByRole('checkbox', { name: 'Risky island' })).not.toBeChecked();

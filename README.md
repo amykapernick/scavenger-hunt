@@ -67,7 +67,7 @@ A route or hunt can build each team's stops from what its players choose (Settin
 
 Branching routes can't be matched.
 
-**Ideas, and places with several branches:** a location or stop can be just an idea ("an escape room") or list several places it could be. Each hunt settles where on its Places tab: automatically, nearest the area you set or your other stops, or by hand. Opening a hunt fixes the choices.
+**Ideas, and places with several branches:** a location or stop can be just an idea ("an escape room") or list several places it could be. Each hunt settles where on its Places tab: it recommends one of the listed places, nearest the area you set, or else the one that fits the route best, and you can pick another or somewhere else. Opening a hunt fixes the choices.
 
 **Several points in one place:** a park might have a lookout, a memorial and a fountain. Add them as points, and set challenges at each. *Add from your locations* can also add just one point, or just one of several places, as a stop of its own.
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { computeTeam, rankTeams, type TeamState } from '../domain/engine';
 import { randomCode } from '../domain/factory';
-import { applyPlaces, freeze, settle } from '../domain/places';
+import { applyPlaces, freeze, isOrdered, settle } from '../domain/places';
 import { personalised } from '../domain/plan';
 import type { RouteContent, RouteSettings } from '../domain/types';
 import { downloadZip, fetchPhotos, nameFiles } from '../lib/photos';
@@ -104,7 +104,7 @@ export default function HuntPage() {
 		const [players, positions] = await Promise.all([api.listPlayers(ids), api.listPositions(ids)]);
 		return { teams, events, messages, players, positions };
 	}, [id]);
-	const [tab, setTab] = useState<Tab>('progress');
+	const [tab, setTab] = useState<Tab>(() => new URLSearchParams(location.search).get('tab') === 'places' ? 'places' : 'progress');
 	const [panel, setPanel] = useState<string | null>(null);
 	const [planFor, setPlanFor] = useState<string | null>(null);
 	const [teamName, setTeamName] = useState('');
@@ -126,11 +126,11 @@ export default function HuntPage() {
 	}, [id, live.reload]);
 
 	const settings = useMemo(() => base.data && { ...base.data.pkg.settings, ...base.data.hunt.settings } as RouteSettings, [base.data]);
-	const shown = useMemo(() => base.data && applyPlaces(base.data.pkg, base.data.places), [base.data]);
+	const shown = useMemo(() => base.data && settings && applyPlaces(base.data.pkg, base.data.places, settings), [base.data, settings]);
 	const rows = useMemo(() => {
 		if (!base.data || !settings || !live.data) return [];
 		const { hunt } = base.data;
-		const pkg = applyPlaces(base.data.pkg, base.data.places);
+		const pkg = applyPlaces(base.data.pkg, base.data.places, settings);
 		const by = new Map<string, typeof live.data.events>();
 		for (const e of live.data.events) by.set(e.team_id, [...(by.get(e.team_id) ?? []), e]);
 		return rankTeams(live.data.teams.map((team) => ({ entry: team, state: computeTeam(pkg, settings, { startOffset: team.start_offset, huntEndedAt: hunt.ended_at, plan: team.plan }, by.get(team.id) ?? []) })), settings);
@@ -140,7 +140,7 @@ export default function HuntPage() {
 	if (!base.data || !settings) return <p>Loading…</p>;
 	const { hunt, source, version, places } = base.data;
 	const full = base.data.pkg;
-	const unsettled = settle(full.stops, places).filter((x) => x.how === 'unsettled');
+	const unsettled = settle(full.stops, places, isOrdered(settings)).filter((x) => x.how === 'unsettled');
 	const pkg = shown!;
 	const refresh = async () => { await Promise.all([base.reload(), live.reload()]); };
 	const go = (fn: () => Promise<unknown>) => act.run(async () => { await fn(); await refresh(); });
@@ -148,7 +148,7 @@ export default function HuntPage() {
 		if (s === 'ended' && !confirm('End the hunt for everyone? Answers given after now won’t count.')) return;
 		void go(async () => {
 			// Settle every place now, so nothing moves once teams have downloaded it.
-			if (s === 'live' && full.stops.some((x) => x.choose)) await api.savePlaces(id, freeze(full.stops, places));
+			if (s === 'live' && full.stops.some((x) => x.choose)) await api.savePlaces(id, freeze(full.stops, places, isOrdered(settings)));
 			await api.updateHunt(id, s === 'live' ? { status: 'live', started_at: hunt.started_at ?? new Date().toISOString(), ended_at: null, results: null } : { status: 'ended', ended_at: new Date().toISOString() });
 		});
 	};
@@ -207,7 +207,7 @@ export default function HuntPage() {
 				</li>)}</ul>
 				<form className="answer" onSubmit={(e) => { e.preventDefault(); const pool = Math.max(1, pkg.stops.length - (settings.pinLastStop ? 1 : 0)); void go(async () => { await api.addTeam(id, teamName.trim(), teams.length % pool); setTeamName(''); }); }}><Text label="New team" value={teamName} onChange={setTeamName} /><Button type="submit" disabled={!teamName.trim() || act.busy}>Add team</Button></form>
 			</section>}
-			{tab === 'places' && <PlacesTab huntId={id} pkg={full} places={places} opened={hunt.status !== 'draft'} branching={settings.flow === 'branching'} onSaved={base.reload} />}
+			{tab === 'places' && <PlacesTab settings={settings} huntId={id} pkg={full} places={places} opened={hunt.status !== 'draft'} branching={settings.flow === 'branching'} onSaved={base.reload} />}
 			{tab === 'print' && <Print teams={teams} source={{ ...source, stops: source.stops.flatMap((s) => { const kept = pkg.stops.find((x) => x.id === s.id); return kept ? [{ ...s, challenges: s.challenges.filter((c) => kept.challenges.some((k) => k.id === c.id)) }] : []; }) }} signup={hunt.signup_code} />}
 			{tab === 'settings' && <section className="stack">
 				<form className="stack" key={`${hunt.name}${hunt.starts_at}${hunt.ends_at}`} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void go(() => api.updateHunt(id, { name: String(f.get('name')).trim() || hunt.name, starts_at: fromLocal(String(f.get('from'))), ends_at: fromLocal(String(f.get('to'))) })); }}>

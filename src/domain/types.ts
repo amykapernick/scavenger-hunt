@@ -70,6 +70,8 @@ export type NextRule =
 
 export interface StopLocation {
 	id?: string;
+	/** Interests and needs of just this spot, when it's used as its own stop. */
+	tags?: string[];
 	name: string;
 	address?: string;
 	lat?: number | null;

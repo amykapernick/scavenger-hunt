@@ -69,7 +69,7 @@ const texts = (v: unknown) => [...new Set(arr(v).filter((x): x is string => type
 const colour = (v: unknown, d: string) => /^#[0-9a-f]{6}$/i.test(str(v)) ? str(v) : d;
 const image = (v: unknown) => /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/]|data:image\/(png|jpeg|webp|gif);base64,)/.test(str(v)) ? str(v) : undefined;
 
-export const readPlace = (l: any): StopLocation => ({ ...(typeof l?.id === 'string' && l.id && { id: l.id }), name: str(l?.name), address: str(l?.address) || undefined, lat: typeof l?.lat === 'number' ? l.lat : null, lng: typeof l?.lng === 'number' ? l.lng : null });
+export const readPlace = (l: any): StopLocation => ({ ...(typeof l?.id === 'string' && l.id && { id: l.id }), ...(Array.isArray(l?.tags) && l.tags.length && { tags: texts(l.tags) }), name: str(l?.name), address: str(l?.address) || undefined, lat: typeof l?.lat === 'number' ? l.lat : null, lng: typeof l?.lng === 'number' ? l.lng : null });
 
 const readChallenge = (c: any): Challenge => {
 	if (!['text', 'number', 'choice', 'qr', 'photo', 'cipher'].includes(c?.kind)) throw new Error(`Unknown challenge type “${String(c?.kind)}”`);

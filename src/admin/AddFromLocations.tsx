@@ -14,9 +14,9 @@ export const fromLocation = (l: LocationRow, s: Stop, route: RouteContent): Stop
 	location: l.choose ? { name: l.name } : { name: l.name, address: l.address || undefined, lat: l.lat, lng: l.lng },
 	interests: [...new Set([...s.interests, ...knownTags(l.tags, route.interests)])], needs: [...new Set([...s.needs, ...knownTags(l.tags, route.needs)])],
 });
-/** Just one of a location's places or points, as a stop of its own. Needs can differ between them, so they aren't carried over. */
+/** Just one of a location's places or points, as a stop of its own. Needs come only from its own tags, as they can differ. */
 export const fromPart = (l: LocationRow, part: StopLocation, route: RouteContent): Stop => ({
-	...newStop(), title: part.name, location: { name: part.name, address: part.address, lat: part.lat, lng: part.lng }, interests: knownTags(l.tags, route.interests),
+	...newStop(), title: part.name, location: { name: part.name, address: part.address, lat: part.lat, lng: part.lng }, interests: knownTags(part.tags ?? l.tags, route.interests), needs: knownTags(part.tags ?? [], route.needs),
 });
 
 export default function AddFromLocations({ route, locations, onAdd, onClose }: { route: RouteContent; locations: LocationRow[]; onAdd: (s: Stop[]) => void; onClose: () => void }) {

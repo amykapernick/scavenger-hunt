@@ -5,7 +5,7 @@ import { checkAnswer, normalise } from '../src/domain/answers';
 import { encipher } from '../src/domain/ciphers';
 import { compileRoute, validateRoute } from '../src/domain/compile';
 import { computeTeam, rankTeams, type TeamContext } from '../src/domain/engine';
-import { applyPlaces, autoPlace, freeze, noPlaces, settle } from '../src/domain/places';
+import { applyPlaces, freeze, noPlaces, settle } from '../src/domain/places';
 import { km, sayKm, shortOrder, totalKm } from '../src/domain/distance';
 import { buildPlan, noChoices, withOwn } from '../src/domain/plan';
 import { cloneRoute, newChallenge, parseRouteFile, randomCode, toRouteFile } from '../src/domain/factory';
@@ -354,8 +354,34 @@ describe('places settled per hunt', () => {
 	});
 	it('copes with options that have no coordinates', async () => {
 		const [s] = (await make()).stops;
-		expect(autoPlace({ ...s, options: [{ name: 'A' }, freo] }, { lat: -32, lng: 115.8 })?.name).toBe('Freo');
-		expect(autoPlace({ ...s, options: [{ name: 'A' }, { name: 'B' }] }, null)?.name).toBe('A');
+		const pick = (options: object[], area: object | null) => settle([{ ...s, options: options as never }], { area: area as never, places: {} })[0].place?.name;
+		expect(pick([{ name: 'A' }, freo], { name: 'x', lat: -32, lng: 115.8 })).toBe('Freo');
+		expect(pick([{ name: 'A' }, { name: 'B' }], null)).toBe('A');
+	});
+	it('in a set order, recommends whatever is least out of the way', async () => {
+		const pkg = await make();
+		const at = (id: string, lat: number, lng: number) => ({ ...pkg.stops[2], id, title: id, choose: false, location: { name: id, lat, lng } });
+		const mid = { ...pkg.stops[0], id: 'm', title: 'm' };
+		const route = [at('South', -32.056, 115.75), mid, at('North Freo', -32.03, 115.753), at('City', -31.95, 115.86), at('CBD', -31.951, 115.861), at('Subi', -31.945, 115.82)];
+		const x = settle(route, noPlaces(), true)[0];
+		expect(x.recommended).toMatchObject({ place: { name: 'Freo' }, reason: { kind: 'between', names: ['South', 'North Freo'] } });
+		// In any order, it's the option closest to three other stops: here, around Subiaco and the city
+		const loose = route.filter((s) => s.id !== 'South' && s.id !== 'North Freo');
+		expect(settle(loose, noPlaces())[0].recommended).toMatchObject({ place: { name: 'Wembley' }, reason: { kind: 'near', names: ['Subi'] } });
+	});
+	it('ignores stops left out, and takes earlier choices into account', async () => {
+		const pkg = await make();
+		const fixed = { ...pkg.stops[2], id: 'f', location: { name: 'Near Wembley', lat: -31.941, lng: 115.816 } };
+		const other = { ...pkg.stops[2], id: 'o', location: { name: 'Near Freo', lat: -32.036, lng: 115.754 } };
+		const a = { ...pkg.stops[0], id: 'a' }, b = { ...pkg.stops[0], id: 'b' };
+		expect(settle([a, b, fixed, other], { area: null, places: { f: 'leave-out' } }).map((x) => x.place?.name)).toEqual(['Freo', 'Freo']);
+		expect(settle([a, b], { area: null, places: { a: wembley } })[1].place?.name).toBe('Wembley');
+	});
+	it('still recommends when the organiser chose differently, and only ever a listed option', async () => {
+		const pkg = await make();
+		const x = settle(pkg.stops, { area: null, places: { b1: freo } })[0];
+		expect(x).toMatchObject({ how: 'manual', place: freo, recommended: { place: wembley } });
+		expect(pkg.stops[0].options).toContainEqual(x.recommended!.place);
 	});
 	it('survives sharing', async () => {
 		const r = parseRouteFile(town);

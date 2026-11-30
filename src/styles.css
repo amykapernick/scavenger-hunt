@@ -137,3 +137,4 @@ details > .actions { margin-bottom: .9rem; }
 .picker input { flex: none; min-width: 0; }
 .picker .part { margin-left: 2rem; }
 .points { margin-left: 2rem; }
+.row > input.tags { flex-basis: 100%; }

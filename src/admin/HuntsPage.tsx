@@ -31,7 +31,7 @@ const NewHunt = ({ onClose }: { onClose: () => void }) => {
 	const latest = versions.data?.find((v) => v.route_id === routeId);
 	return (
 		<Modal title="New hunt" onClose={onClose}>
-			<form className="stack" onSubmit={(e) => { e.preventDefault(); if (latest) void act.run(async () => go(`/admin/hunts/${await api.createHunt({ name: name.trim(), route_id: routeId, version_id: latest.id, starts_at: fromLocal(from), ends_at: fromLocal(to), settings: {} })}`)); }}>
+			<form className="stack" onSubmit={(e) => { e.preventDefault(); if (latest) void act.run(async () => go(`/admin/hunts/${await api.createHunt({ name: name.trim(), route_id: routeId, version_id: latest.id, starts_at: fromLocal(from), ends_at: fromLocal(to), settings: {} })}?tab=places`)); }}>
 				<Select label="Route" value={routeId} onChange={setRouteId} options={[['', 'Choose a route…'], ...(routes.data ?? []).filter((r) => !r.archived_at).map((r): [string, string] => [r.id, r.name])]} />
 				{routeId && versions.data && !latest && <Notice>This route hasn’t been published yet. <Link to={`/admin/routes/${routeId}`}>Open it to publish</Link></Notice>}
 				<Text label="Hunt name" value={name} onChange={setName} required placeholder="Around Perth, Nov 2026" />

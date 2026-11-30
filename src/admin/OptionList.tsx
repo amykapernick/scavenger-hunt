@@ -20,7 +20,7 @@ export default function OptionList({ kind, value, onChange, query, near, locatio
 		<>
 			<p>{WORDS[kind].help}</p>
 			{value.map((o, i) => (
-				<div key={o.id ?? i} className="row"><Text label={`${label} ${i + 1}`} value={o.name} onChange={(name) => set(i, { name })} /><small>{o.address || (o.lat == null ? 'No coordinates' : '')} <MapLink lat={o.lat} lng={o.lng} /></small><Button tone="plain" aria-label={`Remove ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>✕</Button></div>
+				<div key={o.id ?? i} className="row"><Text label={`${label} ${i + 1}`} value={o.name} onChange={(name) => set(i, { name })} /><small>{o.address || (o.lat == null ? 'No coordinates' : '')} <MapLink lat={o.lat} lng={o.lng} /></small><input className="tags" aria-label={`Tags for ${label.toLowerCase()} ${i + 1}`} placeholder="Tags, separated with commas" defaultValue={(o.tags ?? []).join(', ')} onBlur={(e) => { const tags = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); if (tags.join() !== (o.tags ?? []).join()) set(i, { tags: tags.length ? tags : undefined }); }} /><Button tone="plain" aria-label={`Remove ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>✕</Button></div>
 			))}
 			<PlaceLookup label={kind === 'points' ? 'Find a point' : 'Find a place it could be'} query={query} near={near} onPick={(p) => add({ name: p.name || query || `New ${label.toLowerCase()}`, address: p.address || undefined, lat: p.lat, lng: p.lng })} />
 			<div className="row">

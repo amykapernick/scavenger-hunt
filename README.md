@@ -100,6 +100,10 @@ npm install
 npm run db:start          # prints the local URL and publishable key
 cp .env.example .env.local # paste the key in
 npm run dev
-npm test                  # rules, plus database permissions if it's running
+npm run db:reset && npm test           # rules, plus database permissions if it's running
 npm run db:reset && npm run test:e2e   # wipes the LOCAL database
 ```
+
+Tests also run on GitHub for pull requests and `prod`.
+
+What's left to build is in [TODO.md](TODO.md). On every push to `prod`, unticked items and `TODO:` or `FIXME:` comments become GitHub issues labelled `todo`, which close once the item is ticked or removed. Rewording an item closes its issue and opens a new one. An issue closed by hand stays closed. Forks need Issues turned on in their settings.

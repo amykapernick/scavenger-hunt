@@ -1,0 +1,21 @@
+name: To-do issues
+on:
+  push:
+    branches: [prod]
+permissions:
+  contents: read
+  issues: write
+# One at a time, so two merges close together can't open duplicates
+concurrency: todo-issues
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node .github/scripts/todo-issues.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

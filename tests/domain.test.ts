@@ -202,8 +202,8 @@ describe('personalised stops', () => {
 	it('tops up with flagged optional stops when there aren’t', async () => {
 		const p = await plan(4, { needs: ['Child friendly', 'Low walking'] });
 		expect(p.filter((x) => !x.optional).map((x) => x.id)).toEqual(['cafe', 'finish']);
-		expect(p.find((x) => x.id === 'pub')).toEqual({ id: 'pub', optional: true, flags: ['May not suit: child friendly'] });
-		expect(p.find((x) => x.id === 'zoo')?.flags).toEqual(['May not suit: low walking']);
+		expect(p.find((x) => x.id === 'pub')).toEqual({ id: 'pub', optional: true, flags: ['Not marked as child friendly'] });
+		expect(p.find((x) => x.id === 'zoo')?.flags).toEqual(['Not marked as low walking']);
 	});
 	it('never makes an unsuitable must-do compulsory', async () => {
 		expect((await plan(3, { needs: ['Dog friendly'] })).every((x) => x.optional)).toBe(true);
@@ -221,7 +221,7 @@ describe('personalised stops', () => {
 	});
 
 	const play = async (events: HuntEvent[], c = ctx) => { const pkg = await make(4); return computeTeam(pkg, pkg.settings, c, events); };
-	const made = { stops: [{ id: 'cafe' }, { id: 'pub', optional: true, flags: ['May not suit: child friendly'] }, { id: 'finish' }] };
+	const made = { stops: [{ id: 'cafe' }, { id: 'pub', optional: true, flags: ['Not marked as child friendly'] }, { id: 'finish' }] };
 	const opt = (take: boolean, min: number) => ev('opt', min, { stop: 'pub' }, { take });
 	const begin = () => [ev('start', 0, {}, { plan: made }), ok('cafec', 1), leave('cafe', 2)];
 

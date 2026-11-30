@@ -242,7 +242,7 @@ test('teams sign up, and stops match what players chose', async ({ browser }) =>
 	await expect(p.getByText('2 stops, plus 1 optional')).toBeVisible({ timeout: 40_000 });
 	await p.getByRole('button', { name: 'Start the hunt' }).click();
 	await expect(p.getByRole('heading', { name: 'Optional stop' })).toBeVisible();
-	await expect(p.getByText('May not suit: child friendly')).toBeVisible();
+	await expect(p.getByText('Not marked as child friendly')).toBeVisible();
 	await expect(p.getByText('Clue Brewery')).toBeHidden();
 	await shot(p, 'optional');
 	expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

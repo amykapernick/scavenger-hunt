@@ -45,7 +45,7 @@ export const buildPlan = (pkg: Pick<PlayerPackage, 'stops'>, settings: RouteSett
 		home = regions.reduce((best, r) => { const [a, b] = [value(best), value(r)]; return b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? r : best; });
 	}
 	const outside = (s: PlayerStop) => !!home && !!s.region && s.region !== home;
-	const flags = (s: PlayerStop) => [...missing(s).map((n) => `May not suit: ${n.toLowerCase()}`), ...(outside(s) && !must(s) ? [`Further away, in ${s.region}`] : [])];
+	const flags = (s: PlayerStop) => [...missing(s).map((n) => `Not marked as ${n.toLowerCase()}`), ...(outside(s) && !must(s) ? [`Further away, in ${s.region}`] : [])];
 
 	const chosen = new Map<PlayerStop, PlanStop>();
 	for (const s of musts) chosen.set(s, missing(s).length ? { id: s.id, optional: true, flags: flags(s) } : { id: s.id });

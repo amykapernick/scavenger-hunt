@@ -5,6 +5,7 @@ import { checkAnswer, normalise } from '../src/domain/answers';
 import { encipher } from '../src/domain/ciphers';
 import { compileRoute, validateRoute } from '../src/domain/compile';
 import { computeTeam, rankTeams, type TeamContext } from '../src/domain/engine';
+import { applyPlaces, autoPlace, freeze, noPlaces, settle } from '../src/domain/places';
 import { km, sayKm, shortOrder, totalKm } from '../src/domain/distance';
 import { buildPlan, noChoices, withOwn } from '../src/domain/plan';
 import { cloneRoute, newChallenge, parseRouteFile, randomCode, toRouteFile } from '../src/domain/factory';
@@ -184,7 +185,7 @@ describe('personalised stops', () => {
 			s('hill', { interests: ['Walking'], location: { name: '', lat: -31.97, lng: 116.06 } }),
 			s('finish', { mustDo: true, needs: ['Child friendly', 'Low walking'] }),
 		];
-		base.settings = { ...base.settings, flow: 'fixed', personalise: 'auto', stopCount, maxKm: 5, ...over };
+		base.settings = { ...base.settings, flow: 'fixed', personalise: 'auto', stopCount, maxKm: 5, driveKm: null, ...over };
 		return compileRoute(base);
 	};
 	const plan = async (count: number | null, choices: object, over = {}) => {
@@ -314,5 +315,58 @@ describe('distance', () => {
 		const list = [...Array(40).keys()].map((i) => ({ id: String(i), location: i % 7 ? { lat: -32 + ((i * 37) % 11) / 50, lng: 115 + ((i * 53) % 13) / 50 } : {} }));
 		const out = shortOrder(list, { loop: true });
 		expect(out.map((s) => s.id).sort()).toEqual(list.map((s) => s.id).sort());
+	});
+});
+
+describe('places settled per hunt', () => {
+	const freo = { name: 'Freo', lat: -32.035, lng: 115.753 };
+	const wembley = { name: 'Wembley', lat: -31.94, lng: 115.815 };
+	const make = async () => {
+		const r = parseRouteFile(town);
+		Object.assign(r.stops[0], { choose: true, options: [freo, wembley] });
+		Object.assign(r.stops[1], { choose: true, options: [] });
+		r.stops[2].location = { name: 'City', lat: -31.953, lng: 115.857 };
+		return compileRoute(r);
+	};
+	const where = (pkg: Awaited<ReturnType<typeof make>>, id = 'b1') => pkg.stops.find((s) => s.id === id)?.location.name;
+
+	it('picks the nearest to the other stops, or to the hunt’s area', async () => {
+		const pkg = await make();
+		expect(where(applyPlaces(pkg, null))).toBe('Wembley');
+		expect(where(applyPlaces(pkg, { area: { ...freo, name: 'x' }, places: {} }))).toBe('Freo');
+	});
+	it('lets the organiser choose, add somewhere else or leave it out', async () => {
+		const pkg = await make();
+		expect(where(applyPlaces(pkg, { area: null, places: { b1: freo } }))).toBe('Freo');
+		expect(where(applyPlaces(pkg, { area: null, places: { b2: { name: 'Booked room' } } }), 'b2')).toBe('Booked room');
+		expect(applyPlaces(pkg, { area: null, places: { b1: 'leave-out' } }).stops.map((s) => s.id)).not.toContain('b1');
+	});
+	it('drops ideas nobody settled, and reports them', async () => {
+		const pkg = await make();
+		expect(settle(pkg.stops, noPlaces()).map((x) => x.how)).toEqual(['auto', 'unsettled']);
+		expect(applyPlaces(pkg, noPlaces()).stops.map((s) => s.id)).toEqual(['b1', 'b3', 'b4']);
+	});
+	it('freezes automatic choices so changing the area later moves nothing', async () => {
+		const pkg = await make();
+		const f = freeze(pkg.stops, noPlaces());
+		expect(f.places).toEqual({ b1: wembley });
+		expect(where(applyPlaces(pkg, { ...f, area: { ...freo, name: 'x' } }))).toBe('Wembley');
+	});
+	it('copes with options that have no coordinates', async () => {
+		const [s] = (await make()).stops;
+		expect(autoPlace({ ...s, options: [{ name: 'A' }, freo] }, { lat: -32, lng: 115.8 })?.name).toBe('Freo');
+		expect(autoPlace({ ...s, options: [{ name: 'A' }, { name: 'B' }] }, null)?.name).toBe('A');
+	});
+	it('survives sharing', async () => {
+		const r = parseRouteFile(town);
+		Object.assign(r.stops[0], { choose: true, options: [freo] });
+		expect(parseRouteFile(JSON.parse(JSON.stringify(toRouteFile(r)))).stops[0]).toMatchObject({ choose: true, options: [freo] });
+	});
+	it('drivers get their own limit', async () => {
+		const pkg = await make();
+		const s = { ...pkg.settings, flow: 'fixed' as const, personalise: 'auto' as const, stopCount: 2, maxKm: 0.5, driveKm: 100 };
+		const stops = pkg.stops.slice(0, 3).map((x, i) => ({ ...x, mustDo: false, location: { name: '', lat: -32 + i / 10, lng: 115.8 } }));
+		const optional = (driving: boolean) => buildPlan({ stops }, s, { ...noChoices(), driving }).stops.filter((x) => x.optional).length;
+		expect([optional(false), optional(true)]).toEqual([1, 0]);
 	});
 });

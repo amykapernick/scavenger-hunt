@@ -125,6 +125,15 @@ describe.skipIf(!local)('database permissions', () => {
 		expect((await a.rpc('hunt_options', { hid: hunt })).data).toEqual({ personalise: 'off', interests: [], needs: [], travel: false });
 		expect((await stranger.rpc('hunt_options', { hid: hunt })).error).not.toBeNull();
 	});
+	it('hides where stops are until the hunt opens', async () => {
+		expect((await org.from('hunt_places').upsert({ hunt_id: hunt, places: { s: { name: 'Secret' } } })).error).toBeNull();
+		expect((await a.from('hunt_places').select()).data).toHaveLength(1);
+		await org.from('hunts').update({ status: 'draft' }).eq('id', hunt);
+		expect((await a.from('hunt_places').select()).data).toEqual([]);
+		await org.from('hunts').update({ status: 'live' }).eq('id', hunt);
+		expect((await stranger.from('hunt_places').select()).data).toEqual([]);
+		expect((await a.from('hunt_places').upsert({ hunt_id: hunt, places: {} })).error).not.toBeNull();
+	});
 	it('stops players setting their team’s stops', async () => {
 		await a.from('teams').update({ plan: { stops: [] } }).eq('id', teamA.id);
 		expect((await org.from('teams').select('plan').eq('id', teamA.id).single()).data?.plan).toBeNull();

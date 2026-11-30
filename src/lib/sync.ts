@@ -155,14 +155,15 @@ const doSync = async (teamId: string) => {
 	}
 	if (hunt.status !== 'draft') await pushEvents(teamId);
 	const lastSeq = await pullEvents(s);
-	const [mates, messages, team, choices] = await Promise.all([
+	const [mates, messages, team, choices, places] = await Promise.all([
 		playerApi.from('players').select('id,name').eq('team_id', teamId).order('name').then(ok),
 		playerApi.from('messages').select('*').eq('hunt_id', s.hunt.id).order('created_at').then(ok),
 		playerApi.from('teams').select('name,start_offset,plan').eq('id', teamId).single().then(ok),
 		syncChoices(s),
+		playerApi.from('hunt_places').select('area,places').eq('hunt_id', s.hunt.id).maybeSingle().then((r) => { if (r.error) throw new Error(r.error.message); return r.data as Session['places']; }),
 	]);
 	await db.messages.bulkPut((messages as Message[]).map((m) => ({ ...m, forTeam: teamId })));
-	await db.sessions.update(teamId, { hunt, pkg, lastSeq, clockOffset, mates, teamName: team.name, startOffset: team.start_offset, plan: team.plan, ...choices, lastSync: new Date().toISOString() });
+	await db.sessions.update(teamId, { hunt, pkg, lastSeq, clockOffset, mates, teamName: team.name, startOffset: team.start_offset, plan: team.plan, places, ...choices, lastSync: new Date().toISOString() });
 	if (pkg) void cacheAssets(pkg);
 	void playerApi.rpc('touch_player', { pid: s.playerId }).then(() => undefined, () => undefined);
 	// Slowest last, so a big photo never delays progress reaching teammates.

@@ -60,12 +60,14 @@ A route or hunt can build each team's stops from what its players choose (Settin
 - Players pick **interests** (food, history…) and **needs** (child friendly, low walking…). Each route has its own editable lists.
 - On each stop, tick the interests it matches and the needs it suits, and set its place and how long to allow. Saved locations fill these in from their tags.
 - Suitable stops are ranked by shared interests, up to the number you set, and must-dos are included. If too few clearly suit a team, others are offered as **optional**, saying what may not suit, and the team decides.
-- Stops are kept within a set distance of a middle one, chosen to fit must-dos and suit the team. Teams who are all happy to drive ignore the limit, though closer stops still win ties.
+- Stops are kept within a set distance of a middle one, chosen to fit must-dos and suit the team. There's one limit for teams on foot (2 km by default) and one for teams who are all happy to drive (5 km).
 - Each team's stops are put in a short order (you can turn this off). Distances are straight lines, so allow for rivers, ferries and hills. Stops with no coordinates come last.
 - Stops settle when the team starts, or after you approve them. Teams are ranked by percentage of their own possible points. Passing on an optional stop costs nothing.
 - Needs can be personal: teammates only get the team's combined choices. Organisers can see each player's.
 
 Branching routes can't be matched.
+
+**Ideas, and places with several branches:** a location or stop can be just an idea ("an escape room") or list several places it could be. Each hunt settles where on its Places tab: automatically, nearest the area you set or your other stops, or by hand. You can also leave one out of a hunt, except on branching routes. Opening a hunt fixes the choices.
 
 **Finding places:** search by name or address when editing a location or stop, or use **I'm there now** on your phone. Searches go to OpenStreetMap's free service, so whatever is typed is sent to them. *Add from your locations* turns several saved places into stops at once.
 

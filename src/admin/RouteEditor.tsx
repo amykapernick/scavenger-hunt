@@ -9,6 +9,7 @@ import Play from '../player/Play';
 import { Button, Check, errorText, Field, Modal, Notice, Num, Select, Text, useAction } from '../ui/kit';
 import * as api from './api';
 import AddFromLocations, { fromLocation } from './AddFromLocations';
+import OptionList from './OptionList';
 import PlaceLookup, { MapLink } from './PlaceLookup';
 import ChallengeEditor, { KINDS } from './ChallengeEditor';
 import ImageField from './ImageField';
@@ -79,6 +80,8 @@ const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route
 			<fieldset>
 				<legend>2. At the stop</legend>
 				{locations.length > 0 && <Select label="Fill from your locations" value="" onChange={(id) => { const l = locations.find((x) => x.id === id); if (l) onChange(fromLocation(l, s, route)); }} options={[['', 'Choose a location…'], ...locations.map((l): [string, string] => [l.id, l.tags.length ? `${l.name} (${l.tags.join(', ')})` : l.name])]} />}
+				<Check label="The place is settled for each hunt" help="For an idea, or somewhere with several places." checked={s.choose} onChange={(choose) => set({ choose })} />
+				{s.choose ? <OptionList value={s.options} onChange={(options) => set({ options })} query={s.location.name || s.title} near={route.stops.map(pointOf).find((p) => !!p)} /> : <>
 				<PlaceLookup query={s.location.name || s.title} near={route.stops.map(pointOf).find((p) => !!p)} onPick={(p) => set({ title: s.title || p.name, location: { name: s.location.name || p.name, address: p.address || s.location.address, lat: p.lat, lng: p.lng } })} />
 				<div className="grid">
 					<Text label="Place name" value={s.location.name} onChange={(name) => set({ location: { ...s.location, name } })} />
@@ -86,7 +89,7 @@ const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route
 					<Num label="Latitude" step="any" value={s.location.lat ?? null} onChange={(lat) => set({ location: { ...s.location, lat } })} />
 					<Num label="Longitude" step="any" value={s.location.lng ?? null} onChange={(lng) => set({ location: { ...s.location, lng } })} />
 				</div>
-				<MapLink lat={s.location.lat} lng={s.location.lng} />
+				<MapLink lat={s.location.lat} lng={s.location.lng} /></>}
 				<Num label="Minutes there" min={1} value={s.durationMin} onChange={(v) => set({ durationMin: v && v > 0 ? Math.round(v) : null })} />
 				<Text label="Story or instructions" area value={s.body} onChange={(body) => set({ body })} />
 				<ImageField label="Image" value={s.image} onChange={(image) => set({ image })} />
@@ -226,7 +229,7 @@ export default function RouteEditor() {
 			{totalKm(route.stops) > 0 && <p>About {sayKm(totalKm(route.stops))} in this order, in straight lines.{route.stops.some((s) => !pointOf(s)) && ` ${route.stops.filter((s) => !pointOf(s)).length} without coordinates aren’t counted.`}</p>}
 			{route.stops.map((s, i) => (
 				<details key={s.id} className="card" open={openStop === s.id} onToggle={(e) => { if (e.target !== e.currentTarget) return; if (e.currentTarget.open) setOpenStop(s.id); else setOpenStop((o) => o === s.id ? null : o); }}>
-					<summary>{i + 1}. {s.title || 'Untitled stop'} <small>{s.gate ? '🔒 ' : ''}{s.challenges.length} challenge{s.challenges.length === 1 ? '' : 's'}</small></summary>
+					<summary>{i + 1}. {s.title || 'Untitled stop'} <small>{s.choose ? '❓ ' : ''}{s.gate ? '🔒 ' : ''}{s.challenges.length} challenge{s.challenges.length === 1 ? '' : 's'}</small></summary>
 					{openStop === s.id && (
 						<>
 							<Reorder i={i} n={route.stops.length} name={s.title || 'stop'} onMove={(by) => set({ stops: move(route.stops, i, by) })} onRemove={() => set({ stops: route.stops.filter((x) => x.id !== s.id) })} />

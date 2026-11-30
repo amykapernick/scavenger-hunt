@@ -8,6 +8,7 @@ import { record, syncTeam, useSync } from '../lib/sync';
 import { Button, Check, formatTime, Notice, Prose } from '../ui/kit';
 import { themeVars } from '../ui/theme';
 import { km, pointOf, sayKm } from '../domain/distance';
+import { applyPlaces } from '../domain/places';
 import { buildPlan, knownTags, noChoices, personalised, planMinutes, withOwn } from '../domain/plan';
 import ChallengeCard from './ChallengeCard';
 import Choices from './Choices';
@@ -106,7 +107,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 	useSync(teamId, session?.local);
 	const start = usePassed(session?.hunt.starts_at, session?.clockOffset ?? 0);
 	const end = usePassed(session?.hunt.ends_at, session?.clockOffset ?? 0);
-	const pkg = session?.pkg;
+	const pkg = useMemo(() => session?.pkg ? applyPlaces(session.pkg, session.places) : null, [session?.pkg, session?.places]);
 	const settings = useMemo(() => pkg && { ...pkg.settings, ...session!.hunt.settings }, [pkg, session]);
 	const state = useMemo(() => pkg && settings && events ? computeTeam(pkg, settings, { startOffset: session!.startOffset, huntEndedAt: session!.hunt.ended_at, plan: session!.plan }, events) : null, [pkg, settings, events, session]);
 
@@ -117,7 +118,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 		if (!pkg || !settings || started || personalised(settings) === 'off') return null;
 		const team = session!.teamChoices ?? noChoices();
 		return session!.plan ?? buildPlan(pkg, settings, session!.choices?.dirty ? withOwn(team, session!.choices) : team);
-	}, [pkg && session?.hunt.version_id, JSON.stringify(settings), started, choicesKey]);
+	}, [pkg && session?.hunt.version_id, JSON.stringify(session?.places), JSON.stringify(settings), started, choicesKey]);
 
 	if (session === undefined || !events) return <main className="page"><p>Loading…</p></main>;
 	if (session === null) return <main className="page"><h1>Team not found</h1><p>This phone hasn’t joined that team. <Link to="/">Enter your team code</Link>.</p></main>;

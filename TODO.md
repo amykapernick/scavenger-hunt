@@ -8,8 +8,8 @@ What's left to build. Tick things off (`[x]`) or remove them as they land. Once 
 - [ ] Set up SMTP so organisers other than the owner can reset their password (see README)
 - [ ] Try on real iPhones and Android phones: install, QR scanning, camera, saving photos, location sharing, offline
 - [ ] Write the first real route: clues, challenges, addresses, coordinates
-- [ ] Check the imported places marked with a location to add or check
-- [ ] Tag the imported places with durations and which needs they suit
+- [ ] Check the few imported places still marked to check, and that they're all still open
+- [ ] Tag the rest of the imported places with durations and which needs they suit
 
 ## Interests and needs
 
@@ -27,6 +27,8 @@ Done:
 
 - [x] Interests, needs, places and durations on locations and stops
 - [x] Keep stops close using real distances, and put them in a short order
+- [x] Separate distance limits for walking and driving
+- [x] Ideas and places with several branches, settled for each hunt
 - [x] Look up addresses when editing locations and stops
 - [x] Players choose their interests and needs when joining
 - [x] Build each team's stops from their choices, with optional flagged stops
@@ -36,6 +38,7 @@ Done:
 ## Worth adding
 
 - [ ] Show a map of a route's stops while editing
+- [ ] Let each team get its own nearest branch, rather than one per hunt
 - [ ] Use walking or driving distances instead of straight lines
 - [ ] Visual map of branching routes
 - [ ] Hand over unsent progress to a teammate by QR code, in case a phone dies

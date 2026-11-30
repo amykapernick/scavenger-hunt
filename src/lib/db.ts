@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { PlayerChoices, TeamChoices } from '../domain/plan';
-import type { HuntEvent, Plan, PlayerPackage, RouteSettings } from '../domain/types';
+import type { HuntEvent, HuntPlaces, Plan, PlayerPackage, RouteSettings } from '../domain/types';
 
 export interface HuntInfo {
 	id: string;
@@ -39,6 +39,8 @@ export interface Session {
 	shareLocation: boolean;
 	/** The organiser's list of stops for this team. */
 	plan?: Plan | null;
+	/** Where this hunt put stops that could be in several places. */
+	places?: HuntPlaces | null;
 	options?: HuntOptions;
 	/** This player's choices; dirty until sent. */
 	choices?: PlayerChoices & { dirty?: boolean };

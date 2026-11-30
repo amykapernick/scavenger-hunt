@@ -1,7 +1,9 @@
 import { compileRoute, validateRoute } from '../domain/compile';
 import { cloneRoute, mapImages, newRoute, parseRouteFile, randomCode, toRouteFile, uid } from '../domain/factory';
 import type { TeamChoices } from '../domain/plan';
-import type { EventPayload, HuntEvent, OrganiserEventType, Plan, PlayerPackage, RouteContent, RouteFile, RouteSettings } from '../domain/types';
+import { readPlace } from '../domain/factory';
+import { noPlaces } from '../domain/places';
+import type { EventPayload, HuntEvent, HuntPlaces, OrganiserEventType, Plan, PlayerPackage, RouteContent, RouteFile, RouteSettings, StopLocation } from '../domain/types';
 import type { HuntInfo } from '../lib/db';
 import { shrinkImage } from '../lib/assets';
 import { adminApi as api, ok } from '../lib/supabase';
@@ -12,7 +14,7 @@ export interface VersionRow { id: string; route_id: string; version: number; cre
 export interface HuntRow extends HuntInfo { route_id: string; signup_code: string | null; archived_at: string | null; created_at: string }
 export interface TeamRow { id: string; hunt_id: string; name: string; join_code: string; start_offset: number; plan: Plan | null }
 export interface PlayerRow { id: string; team_id: string; name: string; last_seen: string }
-export interface LocationRow { id: string; name: string; address: string; notes: string; lat: number | null; lng: number | null; tags: string[]; region: string; duration_min: number | null }
+export interface LocationRow { id: string; name: string; address: string; notes: string; lat: number | null; lng: number | null; tags: string[]; region: string; duration_min: number | null; choose: boolean; options: StopLocation[] }
 
 // Routes
 export const listRoutes = async () => ok(await api.from('routes').select('id,name,archived_at,created_at,updated_at').order('updated_at', { ascending: false })) as Omit<RouteRow, 'draft'>[];
@@ -87,7 +89,7 @@ export const importLocations = async (data: unknown) => {
 		const name = text(x?.name).trim();
 		if (!name || have.has(name.toLowerCase())) continue;
 		have.add(name.toLowerCase());
-		rows.push({ name, address: text(x.address), notes: text(x.notes), lat: typeof x.lat === 'number' ? x.lat : null, lng: typeof x.lng === 'number' ? x.lng : null, tags: Array.isArray(x.tags) ? x.tags.filter((t): t is string => typeof t === 'string') : [], region: text(x.region), duration_min: typeof x.duration_min === 'number' ? Math.round(x.duration_min) : null });
+		rows.push({ name, address: text(x.address), notes: text(x.notes), lat: typeof x.lat === 'number' ? x.lat : null, lng: typeof x.lng === 'number' ? x.lng : null, tags: Array.isArray(x.tags) ? x.tags.filter((t): t is string => typeof t === 'string') : [], region: text(x.region), duration_min: typeof x.duration_min === 'number' ? Math.round(x.duration_min) : null, choose: x.choose === true, options: Array.isArray(x.options) ? x.options.map(readPlace) : [] });
 	}
 	if (rows.length) ok(await api.from('locations').insert(rows));
 	return rows.length;
@@ -105,11 +107,12 @@ export const duplicateHunt = async (h: HuntRow, withTeams: boolean) => {
 };
 export const getHunt = async (id: string) => {
 	const hunt = ok(await api.from('hunts').select('*').eq('id', id).single()) as HuntRow;
-	const [pkg, version] = await Promise.all([
+	const [pkg, version, places] = await Promise.all([
 		api.from('route_packages').select('content').eq('version_id', hunt.version_id).single().then(ok),
 		api.from('route_versions').select('version,source').eq('id', hunt.version_id).single().then(ok),
+		api.from('hunt_places').select('area,places').eq('hunt_id', id).maybeSingle().then((r) => { if (r.error) throw new Error(r.error.message); return (r.data as HuntPlaces | null) ?? noPlaces(); }),
 	]);
-	return { hunt, pkg: pkg.content as PlayerPackage, source: version.source as RouteContent, version: version.version as number };
+	return { hunt, pkg: pkg.content as PlayerPackage, source: version.source as RouteContent, version: version.version as number, places };
 };
 const removePhotos = async (paths: string[]) => {
 	const gone = ok(await api.storage.from('photos').remove(paths)) as unknown[];
@@ -131,6 +134,7 @@ export const cleanHunt = async (huntId: string) => {
 	const { error } = await api.rpc('clean_hunt', { hid: huntId });
 	if (error) throw new Error(error.message);
 };
+export const savePlaces = async (hunt_id: string, p: HuntPlaces) => { const { error } = await api.from('hunt_places').upsert({ hunt_id, area: p.area, places: p.places }); if (error) throw new Error(error.message); };
 export const listTeams = async (huntId: string) => ok(await api.from('teams').select('*').eq('hunt_id', huntId).order('created_at')) as TeamRow[];
 export const addTeam = async (hunt_id: string, name: string, start_offset: number) => { ok(await api.from('teams').insert({ hunt_id, name, start_offset, join_code: randomCode() })); };
 export const teamChoices = async (tid: string) => ok(await api.rpc('team_choices', { tid })) as TeamChoices;

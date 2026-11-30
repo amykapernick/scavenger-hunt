@@ -1,4 +1,5 @@
 import { compileRoute } from '../domain/compile';
+import { applyPlaces } from '../domain/places';
 import { pointOf } from '../domain/distance';
 import { personalised } from '../domain/plan';
 import type { RouteContent } from '../domain/types';
@@ -12,8 +13,8 @@ export const startLocal = async (key: string, route: RouteContent) => {
 		await db.photos.where({ teamId }).delete();
 		await db.sessions.delete(teamId);
 	});
-	const pkg = await compileRoute(route);
-	const travel = route.settings.maxKm !== null && route.stops.filter((s) => pointOf(s)).length > 1;
+	const pkg = applyPlaces(await compileRoute(route), null);
+	const travel = route.settings.maxKm !== null && route.settings.driveKm !== route.settings.maxKm && pkg.stops.filter((s) => pointOf(s)).length > 1;
 	await db.sessions.put({
 		options: { personalise: personalised(route.settings), interests: route.interests, needs: route.needs, travel },
 		choices: { interests: [], needs: [], driving: true, dirty: true }, teamChoices: { interests: {}, needs: [], driving: true },

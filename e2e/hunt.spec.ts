@@ -302,7 +302,7 @@ test('find places, then build a route from them', async ({ browser }) => {
 		{ name: 'Markets', lat: -32.056, lng: 115.7496, tags: ['Food'] }, { name: 'Zoo', lat: -31.977, lng: 115.8546 }, { name: 'Mystery', notes: 'Check the location: unknown.' },
 	])) });
 	await expect(org.getByText('Added 3 locations.')).toBeVisible();
-	await org.getByRole('checkbox', { name: /location to add or check/ }).check();
+	await org.getByRole('checkbox', { name: /to add a location to or check/ }).check();
 	await expect(org.getByText('1 location', { exact: true })).toBeVisible();
 
 	await org.getByRole('link', { name: 'Routes' }).click();
@@ -315,6 +315,43 @@ test('find places, then build a route from them', async ({ browser }) => {
 	await org.getByText(/Fremantle Prison 0 challenges/).click();
 	await expect(org.getByRole('checkbox', { name: 'History' })).toBeChecked();
 	await expect(org.getByText('✓ Saved')).toBeVisible();
+
+	// One stop could be in two places, another is just an idea: settled on the hunt
+	const route = { format: 'scavenger-hunt-route', formatVersion: 1, route: { name: 'Ideas', settings: { flow: 'fixed' }, stops: [
+		{ id: 'burger', title: 'Burgers', choose: true, options: [{ name: 'Wembley', lat: -31.94, lng: 115.815 }, { name: 'North Freo', lat: -32.035, lng: 115.753 }] },
+		{ id: 'room', title: 'Escape room', choose: true }, { id: 'end', title: 'End', location: { name: 'City', lat: -31.953, lng: 115.857 } },
+	] } };
+	await org.getByRole('link', { name: 'Routes', exact: true }).click();
+	await org.getByRole('button', { name: 'Add a route' }).click();
+	await org.locator('dialog input[type=file]').setInputFiles({ name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(route)) });
+	await expect(org.getByRole('heading', { name: 'Ideas' })).toBeVisible();
+	await org.getByRole('button', { name: 'Publish' }).click();
+	await expect(org.getByText('Version 1 ·')).toBeVisible();
+	await org.getByRole('link', { name: 'Hunts', exact: true }).click();
+	await org.getByRole('button', { name: 'New hunt' }).click();
+	await org.getByLabel('Route', { exact: true }).selectOption({ label: 'Ideas' });
+	await org.getByLabel('Hunt name').fill('Ideas hunt');
+	await org.getByRole('button', { name: 'Create hunt' }).click();
+	await org.getByRole('tab', { name: 'Teams' }).click();
+	await org.getByLabel('New team').fill('Solo');
+	await org.getByRole('button', { name: 'Add team' }).click();
+	const code = (await org.locator('li code').first().textContent())!;
+	await expect(org.getByRole('button', { name: 'Open the hunt' })).toBeDisabled();
+	await org.getByRole('tab', { name: 'Places (1)' }).click();
+	await expect(org.getByLabel('Place for Burgers').locator('option').first()).toHaveText(/Automatic: Wembley/);
+	await org.getByRole('textbox', { name: 'Find the place' }).first().fill('fremantle');
+	await org.getByRole('button', { name: 'Search' }).first().click();
+	await org.getByRole('button', { name: /1 The Terrace/ }).click();
+	await expect(org.getByLabel('Place for Burgers').locator('option').first()).toHaveText(/Automatic: North Freo/);
+	await org.getByLabel('Place for Escape room').selectOption('leave-out');
+	await shot(org, 'places');
+	await expect(org.getByRole('tab', { name: 'Places', exact: true })).toBeVisible();
+	await org.getByRole('button', { name: 'Open the hunt' }).click();
+	await expect(org.getByRole('button', { name: 'End the hunt' })).toBeVisible();
+	const { p } = await phone(browser, code, 'Ann', []);
+	await p.getByRole('button', { name: 'Start the hunt' }).click();
+	await expect(p.getByText('📍 North Freo')).toBeVisible();
+	await expect(p.getByText('Stop 1 of 2')).toBeVisible();
 });
 
 test('practice hunt works and phones don’t scroll sideways', async ({ page }) => {

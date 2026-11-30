@@ -1,4 +1,4 @@
-import type { Challenge, ChallengeKind, RouteContent, RouteFile, RouteSettings, Stop } from './types';
+import type { Challenge, ChallengeKind, RouteContent, RouteFile, RouteSettings, Stop, StopLocation } from './types';
 
 export const uid = () => crypto.randomUUID();
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -9,7 +9,7 @@ export const randomCode = (n = 8) => {
 };
 
 export const defaultSettings = (): RouteSettings => ({
-	flow: 'fixed', pinLastStop: true, scoring: 'points', wrongPenalty: 0, hintPenaltySec: 120, skipPenaltySec: 600, allowSkip: true, askLocation: false, personalise: 'off', stopCount: null, maxKm: 5, shortestOrder: true,
+	flow: 'fixed', pinLastStop: true, scoring: 'points', wrongPenalty: 0, hintPenaltySec: 120, skipPenaltySec: 600, allowSkip: true, askLocation: false, personalise: 'off', stopCount: null, maxKm: 2, driveKm: 5, shortestOrder: true,
 });
 
 export const INTERESTS = ['Sightseeing', 'Food', 'Drink', 'Exploring', 'Activities', 'Walking', 'History', 'Nature', 'Art', 'Animals', 'Shopping', 'Photo spots'];
@@ -28,7 +28,7 @@ export const newChallenge = (kind: ChallengeKind = 'text'): Challenge => {
 };
 
 export const newStop = (): Stop => ({
-	id: uid(), title: '', clue: '', gate: null, location: { name: '' }, body: '', challenges: [], outro: '', next: { type: 'next' }, durationMin: null, mustDo: false, interests: [], needs: [],
+	id: uid(), title: '', clue: '', gate: null, location: { name: '' }, choose: false, options: [], body: '', challenges: [], outro: '', next: { type: 'next' }, durationMin: null, mustDo: false, interests: [], needs: [],
 });
 
 export const newRoute = (name = 'New route'): RouteContent => ({
@@ -67,6 +67,8 @@ const arr = (v: unknown): any[] => Array.isArray(v) ? v : [];
 const texts = (v: unknown) => [...new Set(arr(v).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, 40)).filter(Boolean))].slice(0, 40);
 const colour = (v: unknown, d: string) => /^#[0-9a-f]{6}$/i.test(str(v)) ? str(v) : d;
 const image = (v: unknown) => /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/]|data:image\/(png|jpeg|webp|gif);base64,)/.test(str(v)) ? str(v) : undefined;
+
+export const readPlace = (l: any): StopLocation => ({ name: str(l?.name), address: str(l?.address) || undefined, lat: typeof l?.lat === 'number' ? l.lat : null, lng: typeof l?.lng === 'number' ? l.lng : null });
 
 const readChallenge = (c: any): Challenge => {
 	if (!['text', 'number', 'choice', 'qr', 'photo', 'cipher'].includes(c?.kind)) throw new Error(`Unknown challenge type “${String(c?.kind)}”`);
@@ -111,6 +113,7 @@ export const parseRouteFile = (input: unknown): RouteContent => {
 			personalise: ['auto', 'approve'].includes(s.personalise) ? s.personalise : 'off',
 			stopCount: Number.isInteger(s.stopCount) && s.stopCount > 0 ? s.stopCount : null,
 			maxKm: s.maxKm === undefined ? base.settings.maxKm : typeof s.maxKm === 'number' && s.maxKm > 0 ? s.maxKm : null,
+			driveKm: s.driveKm === undefined ? base.settings.driveKm : typeof s.driveKm === 'number' && s.driveKm > 0 ? s.driveKm : null,
 			shortestOrder: s.shortestOrder !== false,
 			wrongPenalty: num(s.wrongPenalty), hintPenaltySec: num(s.hintPenaltySec, 120), skipPenaltySec: num(s.skipPenaltySec, 600),
 		},
@@ -124,7 +127,7 @@ export const parseRouteFile = (input: unknown): RouteContent => {
 						: { type: 'next' };
 			return {
 				id: str(x?.id) || uid(), title: str(x?.title), clue: str(x?.clue), clueImage: image(x?.clueImage), gate: x?.gate ? readChallenge(x.gate) : null,
-				location: { name: str(x?.location?.name), address: str(x?.location?.address) || undefined, lat: typeof x?.location?.lat === 'number' ? x.location.lat : null, lng: typeof x?.location?.lng === 'number' ? x.location.lng : null },
+				location: readPlace(x?.location), choose: x?.choose === true, options: arr(x?.options).map(readPlace).slice(0, 30),
 				body: str(x?.body), image: image(x?.image), challenges: arr(x?.challenges).map(readChallenge), outro: str(x?.outro), next,
 				durationMin: typeof x?.durationMin === 'number' && x.durationMin > 0 ? x.durationMin : null, mustDo: x?.mustDo === true, interests: texts(x?.interests), needs: texts(x?.needs),
 			};

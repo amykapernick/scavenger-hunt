@@ -19,7 +19,7 @@ export default function SettingsForm({ value: s, onChange }: { value: RouteSetti
 				</div>
 			)}
 			{s.flow !== 'branching' && s.personalise !== 'off' && <>
-				<Num label="Keep stops within (km)" help="Of a middle stop, in a straight line. Teams who are all happy to drive ignore this. Empty for any distance." min={0.1} step="any" value={s.maxKm} onChange={(v) => onChange({ maxKm: v && v > 0 ? v : null })} />
+				<div className="grid"><Num label="Keep stops within, on foot (km)" help="Of a middle stop, in a straight line. Empty for any distance." min={0.1} step="any" value={s.maxKm} onChange={(v) => onChange({ maxKm: v && v > 0 ? v : null })} /><Num label="If everyone’s happy to drive (km)" help="Empty for any distance." min={0.1} step="any" value={s.driveKm} onChange={(v) => onChange({ driveKm: v && v > 0 ? v : null })} /></div>
 				<Check label="Put each team’s stops in a short order" help="A must-do first or last stop stays where it is. Untick if your stops need to be done in your order." checked={s.shortestOrder} onChange={(shortestOrder) => onChange({ shortestOrder })} />
 			</>}
 			{s.flow !== 'branching' && s.personalise !== 'off' && s.scoring === 'time' && <p>Teams will have different stops, so fastest time may not be fair.</p>}

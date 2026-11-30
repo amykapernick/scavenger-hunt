@@ -44,7 +44,7 @@ export const buildPlan = (pkg: Pick<PlayerPackage, 'stops'>, settings: RouteSett
 	const others = stops.filter((s) => !must(s));
 	const suitable = others.filter((s) => !missing(s).length);
 	const spare = Math.max(0, (settings.stopCount ?? stops.length) - musts.length);
-	const limit = choices.driving ? Infinity : settings.maxKm ?? Infinity;
+	const limit = (choices.driving ? settings.driveKm : settings.maxKm) ?? Infinity;
 
 	// A stop with no coordinates could be anywhere, so it comes last. If none have any, distance is ignored.
 	const away = (s: PlayerStop, centre: Point | null) => { const p = pointOf(s); return !centre ? 0 : p ? km(centre, p) : Infinity; };

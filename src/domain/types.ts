@@ -28,8 +28,10 @@ export interface RouteSettings {
 	personalise: 'off' | 'auto' | 'approve';
 	/** Personalised: how many stops each team gets. null = all of them. */
 	stopCount: number | null;
-	/** Personalised: how far stops can be from the middle one. null = any distance. */
+	/** Personalised: how far stops can be from the middle one, on foot. null = any distance. */
 	maxKm: number | null;
+	/** The same, for teams who are all happy to drive. */
+	driveKm: number | null;
 	/** Personalised: put each team's stops in a short order. */
 	shortestOrder: boolean;
 }
@@ -80,6 +82,9 @@ export interface Stop {
 	/** Must be solved to reveal the stop. */
 	gate: Challenge | null;
 	location: StopLocation;
+	/** An idea or one of several places: each hunt settles where. */
+	choose: boolean;
+	options: StopLocation[];
 	/** Story / instructions once revealed. */
 	body: string;
 	image?: string;
@@ -139,6 +144,11 @@ export type PlayerStop = Omit<Stop, 'gate' | 'challenges'> & {
 };
 export interface PlayerPackage extends Omit<RouteContent, 'stops'> { stops: PlayerStop[] }
 
+export interface HuntPlaces {
+	/** Automatic choices pick the option nearest this. */
+	area: { name: string; lat: number; lng: number } | null;
+	places: Record<string, StopLocation | 'leave-out'>;
+}
 export interface PlanStop { id: string; optional?: boolean; flags?: string[] }
 export interface Plan { stops: PlanStop[] }
 

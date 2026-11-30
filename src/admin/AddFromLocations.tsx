@@ -8,7 +8,8 @@ import type { LocationRow } from './api';
 /** Everything a saved location knows, put onto a stop. */
 export const fromLocation = (l: LocationRow, s: Stop, route: RouteContent): Stop => ({
 	...s, title: s.title || l.name, durationMin: l.duration_min ?? s.durationMin,
-	location: { name: l.name, address: l.address || undefined, lat: l.lat, lng: l.lng },
+	choose: l.choose, options: l.options,
+	location: l.choose ? { name: l.name } : { name: l.name, address: l.address || undefined, lat: l.lat, lng: l.lng },
 	interests: [...new Set([...s.interests, ...knownTags(l.tags, route.interests)])], needs: [...new Set([...s.needs, ...knownTags(l.tags, route.needs)])],
 });
 
@@ -27,7 +28,7 @@ export default function AddFromLocations({ route, locations, onAdd, onClose }: {
 				<Select label="Tag" value={tag} onChange={setTag} options={[['', 'All'], ...uniq(locations.flatMap((l) => l.tags)).map((t): [string, string] => [t, t])]} />
 				<Select label="Area" value={area} onChange={setArea} options={[['', 'All'], ...uniq(locations.map((l) => l.region)).map((t): [string, string] => [t, t])]} /></div>
 			<fieldset className="choices picker"><legend>Locations</legend>{shown.map((l) => (
-				<label key={l.id} className="row"><input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l.id)} /><span>{l.name} <small>{[l.region, used(l) && 'already a stop', l.lat == null && 'no coordinates'].filter(Boolean).join(' · ')}</small></span></label>
+				<label key={l.id} className="row"><input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l.id)} /><span>{l.name} <small>{[l.region, used(l) && 'already a stop', l.choose ? (l.options.length ? `${l.options.length} possible places` : 'idea') : l.lat == null && 'no coordinates'].filter(Boolean).join(' · ')}</small></span></label>
 			))}</fieldset>
 			<div className="actions">
 				<Button disabled={!picked.size} onClick={() => { onAdd(locations.filter((l) => picked.has(l.id)).map((l) => fromLocation(l, newStop(), route))); onClose(); }}>Add {picked.size || ''} {picked.size === 1 ? 'stop' : 'stops'}</Button>

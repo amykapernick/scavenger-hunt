@@ -8,7 +8,8 @@ What's left to build. Tick things off (`[x]`) or remove them as they land. Once 
 - [ ] Set up SMTP so organisers other than the owner can reset their password (see README)
 - [ ] Try on real iPhones and Android phones: install, QR scanning, camera, saving photos, location sharing, offline
 - [ ] Write the first real route: clues, challenges, addresses, coordinates
-- [ ] Tag the imported places with regions, durations and which needs they suit
+- [ ] Check the imported places marked with a location to add or check
+- [ ] Tag the imported places with durations and which needs they suit
 
 ## Interests and needs
 
@@ -19,12 +20,14 @@ Players pick what they enjoy and what they need, and each team's stops follow fr
 - A stop not tagged for a need counts as possibly unsuitable
 - Stops settle automatically when the team starts, or the organiser approves them first (set per hunt)
 - Teams are ranked on the percentage of their own possible points
-- Several regions only if everyone on the team doesn't mind driving
+- Stops are kept within a set distance of each other, unless everyone on the team doesn't mind driving
 - Branching routes ignore interests
 
 Done:
 
-- [x] Interests, needs, regions and durations on locations and stops
+- [x] Interests, needs, places and durations on locations and stops
+- [x] Keep stops close using real distances, and put them in a short order
+- [x] Look up addresses when editing locations and stops
 - [x] Players choose their interests and needs when joining
 - [x] Build each team's stops from their choices, with optional flagged stops
 - [x] Organiser can check, change and approve a team's stops
@@ -32,7 +35,8 @@ Done:
 
 ## Worth adding
 
-- [ ] Look up addresses and show a map when editing locations
+- [ ] Show a map of a route's stops while editing
+- [ ] Use walking or driving distances instead of straight lines
 - [ ] Visual map of branching routes
 - [ ] Hand over unsent progress to a teammate by QR code, in case a phone dies
 - [ ] Maskable home screen icons for Android

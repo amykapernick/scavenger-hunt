@@ -28,6 +28,10 @@ export interface RouteSettings {
 	personalise: 'off' | 'auto' | 'approve';
 	/** Personalised: how many stops each team gets. null = all of them. */
 	stopCount: number | null;
+	/** Personalised: how far stops can be from the middle one. null = any distance. */
+	maxKm: number | null;
+	/** Personalised: put each team's stops in a short order. */
+	shortestOrder: boolean;
 }
 
 export interface Hint { id: string; text: string; cost: number }
@@ -82,7 +86,6 @@ export interface Stop {
 	challenges: Challenge[];
 	outro: string;
 	next: NextRule;
-	region: string;
 	durationMin: number | null;
 	/** Always included when stops are personalised. */
 	mustDo: boolean;

@@ -130,3 +130,8 @@ details > .actions { margin-bottom: .9rem; }
 .plan { padding-left: 1.4rem; }
 .plan li { display: flex; border-bottom: 1px solid var(--line); padding: .4rem 0; }
 .hunt .card.stack > p { margin: 0; }
+.hit { text-align: left; }
+.lookup { border: 1px solid var(--line); border-radius: 12px; padding: .2rem .9rem .6rem; }
+.picker { max-height: 45dvh; overflow-y: auto; margin: 1rem 0; }
+.picker label.row { justify-content: flex-start; flex-wrap: nowrap; font-weight: 400; min-height: 36px; }
+.picker input { flex: none; min-width: 0; }

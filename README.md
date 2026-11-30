@@ -58,13 +58,16 @@ A hunt's **start time** hides everything until then, even on phones that have al
 A route or hunt can build each team's stops from what its players choose (Settings › Match stops to players).
 
 - Players pick **interests** (food, history…) and **needs** (child friendly, low walking…). Each route has its own editable lists.
-- On each stop, tick the interests it matches and the needs it suits, and set a region and how long to allow. Tags on saved locations fill these in.
+- On each stop, tick the interests it matches and the needs it suits, and set its place and how long to allow. Saved locations fill these in from their tags.
 - Suitable stops are ranked by shared interests, up to the number you set, and must-dos are included. If too few clearly suit a team, others are offered as **optional**, saying what may not suit, and the team decides.
-- Teams stay in one region unless everyone says they don't mind driving.
+- Stops are kept within a set distance of a middle one, chosen to fit must-dos and suit the team. Teams who are all happy to drive ignore the limit, though closer stops still win ties.
+- Each team's stops are put in a short order (you can turn this off). Distances are straight lines, so allow for rivers, ferries and hills. Stops with no coordinates come last.
 - Stops settle when the team starts, or after you approve them. Teams are ranked by percentage of their own possible points. Passing on an optional stop costs nothing.
 - Needs can be personal: teammates only get the team's combined choices. Organisers can see each player's.
 
 Branching routes can't be matched.
+
+**Finding places:** search by name or address when editing a location or stop, or use **I'm there now** on your phone. Searches go to OpenStreetMap's free service, so whatever is typed is sent to them. *Add from your locations* turns several saved places into stops at once.
 
 To let teams sign themselves up, use Teams › **Let teams sign up** and share the code or the QR code on the Print page.
 

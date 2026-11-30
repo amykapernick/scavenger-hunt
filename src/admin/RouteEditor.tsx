@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useParams } from 'react-router';
 import { validateRoute } from '../domain/compile';
 import { newChallenge, newStop } from '../domain/factory';
-import { knownTags } from '../domain/plan';
+import { pointOf, sayKm, shortOrder, totalKm } from '../domain/distance';
 import type { NextRule, RouteContent, Stop } from '../domain/types';
 import { startLocal } from '../player/local';
 import Play from '../player/Play';
 import { Button, Check, errorText, Field, Modal, Notice, Num, Select, Text, useAction } from '../ui/kit';
 import * as api from './api';
+import AddFromLocations, { fromLocation } from './AddFromLocations';
+import PlaceLookup, { MapLink } from './PlaceLookup';
 import ChallengeEditor, { KINDS } from './ChallengeEditor';
 import ImageField from './ImageField';
 import SettingsForm from './SettingsForm';
@@ -76,14 +78,16 @@ const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route
 			</fieldset>
 			<fieldset>
 				<legend>2. At the stop</legend>
-				{locations.length > 0 && <Select label="Fill from your locations" value="" onChange={(id) => { const l = locations.find((x) => x.id === id); if (l) set({ title: s.title || l.name, region: l.region || s.region, durationMin: l.duration_min ?? s.durationMin, interests: [...new Set([...s.interests, ...knownTags(l.tags, route.interests)])], needs: [...new Set([...s.needs, ...knownTags(l.tags, route.needs)])], location: { name: l.name, address: l.address || undefined, lat: l.lat, lng: l.lng } }); }} options={[['', 'Choose a location…'], ...locations.map((l): [string, string] => [l.id, l.tags.length ? `${l.name} (${l.tags.join(', ')})` : l.name])]} />}
+				{locations.length > 0 && <Select label="Fill from your locations" value="" onChange={(id) => { const l = locations.find((x) => x.id === id); if (l) onChange(fromLocation(l, s, route)); }} options={[['', 'Choose a location…'], ...locations.map((l): [string, string] => [l.id, l.tags.length ? `${l.name} (${l.tags.join(', ')})` : l.name])]} />}
+				<PlaceLookup query={s.location.name || s.title} near={route.stops.map(pointOf).find((p) => !!p)} onPick={(p) => set({ title: s.title || p.name, location: { name: s.location.name || p.name, address: p.address || s.location.address, lat: p.lat, lng: p.lng } })} />
 				<div className="grid">
 					<Text label="Place name" value={s.location.name} onChange={(name) => set({ location: { ...s.location, name } })} />
 					<Text label="Address" value={s.location.address ?? ''} onChange={(address) => set({ location: { ...s.location, address: address || undefined } })} />
 					<Num label="Latitude" step="any" value={s.location.lat ?? null} onChange={(lat) => set({ location: { ...s.location, lat } })} />
 					<Num label="Longitude" step="any" value={s.location.lng ?? null} onChange={(lng) => set({ location: { ...s.location, lng } })} />
 				</div>
-				<div className="grid"><Text label="Region" help="Keeps nearby stops together" value={s.region} onChange={(region) => set({ region })} /><Num label="Minutes there" min={1} value={s.durationMin} onChange={(v) => set({ durationMin: v && v > 0 ? Math.round(v) : null })} /></div>
+				<MapLink lat={s.location.lat} lng={s.location.lng} />
+				<Num label="Minutes there" min={1} value={s.durationMin} onChange={(v) => set({ durationMin: v && v > 0 ? Math.round(v) : null })} />
 				<Text label="Story or instructions" area value={s.body} onChange={(body) => set({ body })} />
 				<ImageField label="Image" value={s.image} onChange={(image) => set({ image })} />
 			</fieldset>
@@ -122,6 +126,7 @@ export default function RouteEditor() {
 	const [preview, setPreview] = useState<string | null>(null);
 	const [share, setShare] = useState<string | null>(null);
 	const [note, setNote] = useState('');
+	const [picking, setPicking] = useState(false);
 	const act = useAction();
 	const stamp = useRef('');
 	const latest = useRef<RouteContent | null>(null);
@@ -214,7 +219,11 @@ export default function RouteEditor() {
 				))}</div>
 			</details>
 
-			<h2>Stops</h2>
+			<header className="row"><h2>Stops</h2>{route.settings.flow !== 'branching' && route.stops.filter((s) => pointOf(s)).length > 3 && <Button tone="plain" onClick={() => {
+				const mid = route.stops.slice(1, -1);
+				set({ stops: [route.stops[0], ...shortOrder(mid, { from: pointOf(route.stops[0]), to: pointOf(route.stops[route.stops.length - 1]) }), route.stops[route.stops.length - 1]] });
+			}}>Shorten the route</Button>}</header>
+			{totalKm(route.stops) > 0 && <p>About {sayKm(totalKm(route.stops))} in this order, in straight lines.{route.stops.some((s) => !pointOf(s)) && ` ${route.stops.filter((s) => !pointOf(s)).length} without coordinates aren’t counted.`}</p>}
 			{route.stops.map((s, i) => (
 				<details key={s.id} className="card" open={openStop === s.id} onToggle={(e) => { if (e.target !== e.currentTarget) return; if (e.currentTarget.open) setOpenStop(s.id); else setOpenStop((o) => o === s.id ? null : o); }}>
 					<summary>{i + 1}. {s.title || 'Untitled stop'} <small>{s.gate ? '🔒 ' : ''}{s.challenges.length} challenge{s.challenges.length === 1 ? '' : 's'}</small></summary>
@@ -226,7 +235,8 @@ export default function RouteEditor() {
 					)}
 				</details>
 			))}
-			<Button onClick={() => { const s = newStop(); set({ stops: [...route.stops, s] }); setOpenStop(s.id); }}>Add a stop</Button>
+			<div className="actions"><Button onClick={() => { const s = newStop(); set({ stops: [...route.stops, s] }); setOpenStop(s.id); }}>Add a stop</Button>{data[1].length > 0 && <Button tone="plain" onClick={() => setPicking(true)}>Add from your locations</Button>}</div>
+			{picking && <AddFromLocations route={route} locations={data[1]} onClose={() => setPicking(false)} onAdd={(stops) => set({ stops: [...route.stops, ...stops] })} />}
 
 			<h2>Versions</h2>
 			{versions.data?.length ? <ul className="list">{versions.data.map((v) => <li key={v.id} className="row"><span>Version {v.version} · {new Date(v.created_at).toLocaleString()}</span><Button tone="plain" onClick={() => act.run(async () => { if (confirm(`Replace the current draft with version ${v.version}?`)) change(await api.restoreVersion(v.id)); })}>Restore to draft</Button></li>)}</ul> : <p>Not published yet. Publish to use it in a hunt.</p>}

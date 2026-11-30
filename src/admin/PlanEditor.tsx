@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { buildPlan, planMinutes } from '../domain/plan';
+import { useEffect, useMemo, useState } from 'react';
+import { sayKm, totalKm } from '../domain/distance';
+import { buildPlan, orderForTeam, planMinutes } from '../domain/plan';
 import type { Plan, PlayerPackage, RouteSettings } from '../domain/types';
 import { Button, Check, Notice, useAction } from '../ui/kit';
 import * as api from './api';
@@ -11,12 +12,14 @@ export default function PlanEditor({ team, pkg, settings, started, startPlan, on
 	const { data: choices, error } = useLoad(() => api.teamChoices(team.id), [team.id]);
 	const [plan, setPlan] = useState<Plan | null>(team.plan ?? startPlan);
 	const act = useAction();
-	const suggestion = choices && buildPlan(pkg, settings, choices);
+	const suggestion = useMemo(() => choices && buildPlan(pkg, settings, choices), [choices, pkg, settings]);
 	useEffect(() => { if (!plan && suggestion) setPlan(suggestion); }, [choices]);
 	if (error) return <Notice tone="error">{error}</Notice>;
 	if (!choices || !plan || !suggestion) return <p>Loading…</p>;
 	const title = (id: string) => pkg.stops.find((s) => s.id === id)?.title ?? 'Removed stop';
 	const unused = pkg.stops.filter((s) => !plan.stops.some((p) => p.id === s.id));
+	const chosen = plan.stops.map((p) => pkg.stops.find((s) => s.id === p.id)).filter((s) => !!s);
+	const distance = totalKm(chosen);
 	const needed = plan.stops.filter((p) => !p.optional).length;
 	const target = settings.stopCount ?? pkg.stops.length;
 	const save = (p: Plan | null) => act.run(async () => { await api.updateTeam(team.id, { plan: p }); await onSaved(); });
@@ -38,6 +41,7 @@ export default function PlanEditor({ team, pkg, settings, started, startPlan, on
 					</span>
 				</li>
 			))}</ol>
+			{distance > 0 && <p>About {sayKm(distance)} in straight lines, in this order. <button type="button" className="link" onClick={() => { const order = orderForTeam(chosen, pkg.stops, { ...settings, shortestOrder: true }); setPlan({ stops: order.map((s) => plan.stops.find((p) => p.id === s.id)!) }); }}>Put in a short order</button></p>}
 			{planMinutes(pkg, plan) > 0 && <p>About {planMinutes(pkg, plan)} minutes at stops, not counting travel or optional ones.</p>}
 			{unused.length > 0 && <div><span className="label">Add a stop</span><div className="actions">{unused.map((s) => <Button key={s.id} tone="plain" onClick={() => setPlan({ stops: [...plan.stops, { id: s.id }] })}>+ {s.title}</Button>)}</div></div>}
 			<div className="actions">

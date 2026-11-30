@@ -18,6 +18,10 @@ export default function SettingsForm({ value: s, onChange }: { value: RouteSetti
 					{s.personalise !== 'off' && <Num label="Stops per team" help="Including must-dos. Empty for all of them." min={1} value={s.stopCount} onChange={(v) => onChange({ stopCount: v && v >= 1 ? Math.floor(v) : null })} />}
 				</div>
 			)}
+			{s.flow !== 'branching' && s.personalise !== 'off' && <>
+				<Num label="Keep stops within (km)" help="Of a middle stop, in a straight line. Teams who are all happy to drive ignore this. Empty for any distance." min={0.1} step="any" value={s.maxKm} onChange={(v) => onChange({ maxKm: v && v > 0 ? v : null })} />
+				<Check label="Put each team’s stops in a short order" help="A must-do first or last stop stays where it is. Untick if your stops need to be done in your order." checked={s.shortestOrder} onChange={(shortestOrder) => onChange({ shortestOrder })} />
+			</>}
 			{s.flow !== 'branching' && s.personalise !== 'off' && s.scoring === 'time' && <p>Teams will have different stops, so fastest time may not be fair.</p>}
 			<Check label="Teams can skip challenges" checked={s.allowSkip} onChange={(allowSkip) => onChange({ allowSkip })} />
 			<Check label="Ask players to share their location" help="Each player chooses, and can stop any time." checked={s.askLocation} onChange={(askLocation) => onChange({ askLocation })} />

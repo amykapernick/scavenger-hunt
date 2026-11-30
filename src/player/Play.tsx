@@ -7,6 +7,7 @@ import { db, type Session } from '../lib/db';
 import { record, syncTeam, useSync } from '../lib/sync';
 import { Button, Check, formatTime, Notice, Prose } from '../ui/kit';
 import { themeVars } from '../ui/theme';
+import { km, pointOf, sayKm } from '../domain/distance';
 import { buildPlan, knownTags, noChoices, personalised, planMinutes, withOwn } from '../domain/plan';
 import ChallengeCard from './ChallengeCard';
 import Choices from './Choices';
@@ -109,6 +110,15 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 	const settings = useMemo(() => pkg && { ...pkg.settings, ...session!.hunt.settings }, [pkg, session]);
 	const state = useMemo(() => pkg && settings && events ? computeTeam(pkg, settings, { startOffset: session!.startOffset, huntEndedAt: session!.hunt.ended_at, plan: session!.plan }, events) : null, [pkg, settings, events, session]);
 
+	// Only needed until the team starts; after that it's fixed in their events.
+	const choicesKey = JSON.stringify([session?.teamChoices, session?.choices, session?.plan]);
+	const started = !!state?.startedAt;
+	const plan = useMemo(() => {
+		if (!pkg || !settings || started || personalised(settings) === 'off') return null;
+		const team = session!.teamChoices ?? noChoices();
+		return session!.plan ?? buildPlan(pkg, settings, session!.choices?.dirty ? withOwn(team, session!.choices) : team);
+	}, [pkg && session?.hunt.version_id, JSON.stringify(settings), started, choicesKey]);
+
 	if (session === undefined || !events) return <main className="page"><p>Loading…</p></main>;
 	if (session === null) return <main className="page"><h1>Team not found</h1><p>This phone hasn’t joined that team. <Link to="/">Enter your team code</Link>.</p></main>;
 	if (!pkg || !settings || !state) {
@@ -130,7 +140,9 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 	const onPath = state.path.filter((p) => p.taken !== false).length;
 	const mode = personalised(settings);
 	const needsApproval = mode === 'approve' && !session.plan && !session.local;
-	const plan = mode === 'off' ? null : session.plan ?? buildPlan(pkg, settings, session.choices?.dirty ? withOwn(session.teamChoices ?? noChoices(), session.choices) : session.teamChoices ?? noChoices());
+	const lastPoint = past.map((p) => pointOf(p.stop)).filter((p) => !!p).pop();
+	const here = cur && pointOf(cur.stop);
+	const optionalKm = lastPoint && here ? km(lastPoint, here) : null;
 	const extras = plan?.stops.filter((p) => p.optional).length ?? 0;
 	const minutes = plan ? planMinutes(pkg, plan) : 0;
 	const cards = (p: typeof state.path[number], list = p.stop.challenges) => list.map((c) => (
@@ -180,7 +192,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 							<div className="card">
 								<h2>Optional stop</h2>
 								<ul>{cur.optional?.flags?.map((f) => <li key={f}>{f}</li>)}</ul>
-								<p>{[knownTags(cur.stop.interests ?? [], pkg.interests ?? []).join(', '), cur.stop.region, cur.stop.durationMin ? `about ${cur.stop.durationMin} min` : ''].filter(Boolean).join(' · ')}</p>
+								<p>{[knownTags(cur.stop.interests ?? [], pkg.interests ?? []).join(', '), optionalKm !== null ? `about ${sayKm(optionalKm)} from your last stop` : '', cur.stop.durationMin ? `about ${cur.stop.durationMin} min` : ''].filter(Boolean).join(' · ')}</p>
 								<p>Worth up to {[...(cur.stop.gate ? [cur.stop.gate] : []), ...cur.stop.challenges].reduce((n, c) => n + c.points, 0)} points. Passing won’t lower your percentage.</p>
 								{!locked && <div className="actions"><Button tone="accent" onClick={() => void record(session, 'opt', { stopId: cur.stop.id }, { take: true })}>We’ll do it</Button><Button tone="plain" onClick={() => void record(session, 'opt', { stopId: cur.stop.id }, { take: false })}>Pass</Button></div>}
 							</div>

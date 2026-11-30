@@ -277,6 +277,46 @@ test('teams sign up, and stops match what players chose', async ({ browser }) =>
 	expect(errors).toEqual([]);
 });
 
+test('find places, then build a route from them', async ({ browser }) => {
+	const org = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
+	// Never calls the real search service from tests
+	await org.route('https://nominatim.openstreetmap.org/**', (r) => r.fulfill({ json: [{ name: 'Fremantle Prison', lat: '-32.055344', lon: '115.753456', display_name: 'Fremantle Prison, 1 The Terrace, Fremantle', address: { house_number: '1', road: 'The Terrace', suburb: 'Fremantle' } }], headers: { 'access-control-allow-origin': '*' } }));
+	await org.goto('/admin');
+	await org.getByLabel('Email').fill('owner@example.com');
+	await org.getByLabel('Password').fill('local-test-password');
+	await org.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await org.getByRole('link', { name: 'Locations' }).click();
+	await org.getByRole('button', { name: 'Add a location' }).click();
+	await org.getByLabel('Find the place').fill('freo prison');
+	await org.getByRole('button', { name: 'Search' }).click();
+	await org.getByRole('button', { name: /1 The Terrace/ }).click();
+	await expect(org.getByLabel('Name', { exact: true })).toHaveValue('Fremantle Prison');
+	await expect(org.getByLabel('Latitude')).toHaveValue('-32.055344');
+	await expect(org.getByRole('link', { name: 'Check on a map' })).toBeVisible();
+	await shot(org, 'lookup');
+	await org.getByLabel('Tags').fill('History, Unknown tag');
+	await org.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(org.getByText('Fremantle · 1 The Terrace, Fremantle')).toBeVisible();
+
+	await org.locator('label', { hasText: 'Import' }).locator('input').setInputFiles({ name: 'l.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify([
+		{ name: 'Markets', lat: -32.056, lng: 115.7496, tags: ['Food'] }, { name: 'Zoo', lat: -31.977, lng: 115.8546 }, { name: 'Mystery', notes: 'Check the location: unknown.' },
+	])) });
+	await expect(org.getByText('Added 3 locations.')).toBeVisible();
+	await org.getByRole('checkbox', { name: /location to add or check/ }).check();
+	await expect(org.getByText('1 location', { exact: true })).toBeVisible();
+
+	await org.getByRole('link', { name: 'Routes' }).click();
+	await org.getByRole('button', { name: 'Add a route' }).click();
+	await org.getByRole('button', { name: 'Start from scratch' }).click();
+	await org.getByRole('button', { name: 'Add from your locations' }).click();
+	await org.getByRole('button', { name: 'Select all shown' }).click();
+	await org.getByRole('button', { name: 'Add 4 stops' }).click();
+	await expect(org.getByText(/About 2\d km in this order|About 1\d km in this order/)).toBeVisible();
+	await org.getByText(/Fremantle Prison 0 challenges/).click();
+	await expect(org.getByRole('checkbox', { name: 'History' })).toBeChecked();
+	await expect(org.getByText('✓ Saved')).toBeVisible();
+});
+
 test('practice hunt works and phones don’t scroll sideways', async ({ page }) => {
 	await page.goto('/');
 	await shot(page, 'home');

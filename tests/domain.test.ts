@@ -5,6 +5,7 @@ import { checkAnswer, normalise } from '../src/domain/answers';
 import { encipher } from '../src/domain/ciphers';
 import { compileRoute, validateRoute } from '../src/domain/compile';
 import { computeTeam, rankTeams, type TeamContext } from '../src/domain/engine';
+import { km, sayKm, shortOrder, totalKm } from '../src/domain/distance';
 import { buildPlan, noChoices, withOwn } from '../src/domain/plan';
 import { cloneRoute, newChallenge, parseRouteFile, randomCode, toRouteFile } from '../src/domain/factory';
 import type { EventPayload, HuntEvent } from '../src/domain/types';
@@ -174,15 +175,16 @@ describe('engine', () => {
 describe('personalised stops', () => {
 	const make = async (stopCount: number | null, over = {}) => {
 		const base = parseRouteFile(town);
-		const s = (id: string, x: object) => ({ ...base.stops[0], id, title: id, gate: null, challenges: [{ ...newChallenge('text'), id: `${id}c`, title: id, answers: ['x'] }], next: { type: 'next' as const }, region: '', durationMin: null, mustDo: false, interests: [], needs: [], ...x });
+		const freo = (d: number) => ({ name: '', lat: -32.056 + d, lng: 115.7496 });
+		const s = (id: string, x: object) => ({ ...base.stops[0], id, title: id, gate: null, challenges: [{ ...newChallenge('text'), id: `${id}c`, title: id, answers: ['x'] }], next: { type: 'next' as const }, durationMin: null, mustDo: false, interests: [], needs: [], ...x });
 		base.stops = [
-			s('pub', { interests: ['Drink', 'Food'], needs: ['Low walking'], region: 'Freo' }),
-			s('zoo', { interests: ['Animals'], needs: ['Child friendly'], region: 'City' }),
-			s('cafe', { interests: ['food'], needs: ['Child friendly', 'Low walking'], region: 'Freo' }),
-			s('hill', { interests: ['Walking'], region: 'Hills' }),
+			s('pub', { interests: ['Drink', 'Food'], needs: ['Low walking'], location: freo(0) }),
+			s('zoo', { interests: ['Animals'], needs: ['Child friendly'], location: { name: '', lat: -31.977, lng: 115.8546 } }),
+			s('cafe', { interests: ['food'], needs: ['Child friendly', 'Low walking'], location: freo(0.004) }),
+			s('hill', { interests: ['Walking'], location: { name: '', lat: -31.97, lng: 116.06 } }),
 			s('finish', { mustDo: true, needs: ['Child friendly', 'Low walking'] }),
 		];
-		base.settings = { ...base.settings, flow: 'fixed', personalise: 'auto', stopCount, ...over };
+		base.settings = { ...base.settings, flow: 'fixed', personalise: 'auto', stopCount, maxKm: 5, ...over };
 		return compileRoute(base);
 	};
 	const plan = async (count: number | null, choices: object, over = {}) => {
@@ -208,13 +210,44 @@ describe('personalised stops', () => {
 	it('never makes an unsuitable must-do compulsory', async () => {
 		expect((await plan(3, { needs: ['Dog friendly'] })).every((x) => x.optional)).toBe(true);
 	});
-	it('stays in one region unless everyone drives', async () => {
+	it('keeps stops close unless everyone drives', async () => {
 		expect(ids(await plan(3, { driving: false }))).toEqual(['pub', 'cafe', 'finish']);
-		const far = await plan(4, { driving: false });
-		expect(far.filter((x) => x.optional)).toEqual([expect.objectContaining({ flags: [expect.stringContaining('Further away')] })]);
+		const far = (await plan(4, { driving: false })).filter((x) => x.optional);
+		expect(far).toEqual([{ id: 'zoo', optional: true, flags: ['Further away, about 13 km from your other stops'] }]);
 	});
-	it('groups regions together and keeps the finish last', async () => {
-		expect(ids(await plan(null, {}))).toEqual(['pub', 'cafe', 'zoo', 'hill', 'finish']);
+	it('picks the closest of equally good stops, even when driving', async () => {
+		expect(ids(await plan(3, {}))).toEqual(['pub', 'cafe', 'finish']);
+	});
+	it('a wider limit reaches further', async () => {
+		expect((await plan(4, { driving: false }, { maxKm: 20 })).some((x) => x.optional)).toBe(false);
+	});
+	it('without a set number, leaves far stops out rather than listing them all as optional', async () => {
+		expect(ids(await plan(null, { driving: false }))).toEqual(['pub', 'cafe', 'finish']);
+	});
+	it('starts from the must-dos when choosing an area', async () => {
+		const pkg = await make(2);
+		pkg.stops[4].location = { name: '', lat: -31.971, lng: 116.061 };
+		expect(ids(buildPlan(pkg, pkg.settings, noChoices()).stops)).toEqual(['hill', 'finish']);
+	});
+	it('puts stops with no coordinates last, and flags them when distance matters', async () => {
+		const pkg = await make(3);
+		pkg.stops[0].location = { name: '' };
+		expect(ids(buildPlan(pkg, pkg.settings, { ...noChoices(), driving: true }).stops)).not.toContain('pub');
+		expect(buildPlan(pkg, pkg.settings, noChoices()).stops.find((x) => x.id === 'pub')).toBeUndefined();
+		const p = buildPlan(pkg, { ...pkg.settings, stopCount: 5 }, noChoices()).stops;
+		expect(p.find((x) => x.id === 'pub')?.flags).toEqual(['We don’t know how far away this is']);
+	});
+	it('works with no coordinates at all', async () => {
+		const pkg = await make(3);
+		for (const s of pkg.stops) s.location = { name: '' };
+		expect(ids(buildPlan(pkg, pkg.settings, noChoices()).stops)).toEqual(['pub', 'zoo', 'finish']);
+	});
+	it('puts stops in a short order, keeping the finish last, or leaves them alone', async () => {
+		expect(ids(await plan(null, {}))).toEqual(expect.arrayContaining(['pub', 'zoo', 'cafe', 'hill', 'finish']));
+		expect((await plan(null, {})).at(-1)!.id).toBe('finish');
+		const short = ids(await plan(null, {}));
+		expect(Math.abs(short.indexOf('pub') - short.indexOf('cafe'))).toBe(1);
+		expect(ids(await plan(null, {}, { shortestOrder: false }))).toEqual(['pub', 'zoo', 'cafe', 'hill', 'finish']);
 	});
 	it('adds this phone’s unsent choices', () => {
 		expect(withOwn({ interests: { Food: 2 }, needs: ['A'], driving: true }, { interests: ['Food', 'Art'], needs: ['B'], driving: false })).toEqual({ interests: { Food: 2, Art: 1 }, needs: ['A', 'B'], driving: false });
@@ -261,5 +294,25 @@ describe('personalised stops', () => {
 	it('ignores plans on branching routes', async () => {
 		const pkg = await make(4, { flow: 'branching' });
 		expect(computeTeam(pkg, pkg.settings, ctx, begin()).plan).toBeNull();
+	});
+});
+
+describe('distance', () => {
+	const at = (lng: number, id = String(lng)) => ({ id, location: { lat: -32, lng } });
+	it('measures', () => {
+		expect(km({ lat: -32.0553, lng: 115.7535 }, { lat: -31.9495, lng: 115.8618 })).toBeCloseTo(15.6, 0);
+		expect([sayKm(0.012), sayKm(0.43), sayKm(3.14), sayKm(22.6)]).toEqual(['50 m', '450 m', '3.1 km', '23 km']);
+	});
+	it('untangles a route, and respects fixed ends', () => {
+		const mixed = [3, 1, 4, 0, 2].map((n) => at(115 + n / 100));
+		const line = shortOrder(mixed, { from: { lat: -32, lng: 114.9 } });
+		expect(line.map((s) => s.location.lng)).toEqual([115, 115.01, 115.02, 115.03, 115.04]);
+		expect(shortOrder(mixed, { from: { lat: -32, lng: 116 } })[0].location.lng).toBe(115.04);
+		expect(totalKm(line)).toBeLessThan(totalKm(mixed));
+	});
+	it('never loses a stop, with or without coordinates', () => {
+		const list = [...Array(40).keys()].map((i) => ({ id: String(i), location: i % 7 ? { lat: -32 + ((i * 37) % 11) / 50, lng: 115 + ((i * 53) % 13) / 50 } : {} }));
+		const out = shortOrder(list, { loop: true });
+		expect(out.map((s) => s.id).sort()).toEqual(list.map((s) => s.id).sort());
 	});
 });

@@ -17,7 +17,7 @@ export interface HuntInfo {
 	version_id: string;
 }
 export interface ResultRow { team_id: string; name: string; rank: number | null; score: number; seconds: number | null; percent?: number | null }
-export interface HuntOptions { personalise: 'off' | 'auto' | 'approve'; interests: string[]; needs: string[]; regions: boolean }
+export interface HuntOptions { personalise: 'off' | 'auto' | 'approve'; interests: string[]; needs: string[]; travel: boolean }
 export interface Mate { id: string; name: string }
 
 /** Everything a phone needs to play with no signal. */

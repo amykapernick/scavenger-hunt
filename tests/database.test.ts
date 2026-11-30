@@ -122,7 +122,7 @@ describe.skipIf(!local)('database permissions', () => {
 		await org.from('players').delete().eq('id', mate.player_id);
 	});
 	it('shows choice options to players only, and nothing else about the route', async () => {
-		expect((await a.rpc('hunt_options', { hid: hunt })).data).toEqual({ personalise: 'off', interests: [], needs: [], regions: false });
+		expect((await a.rpc('hunt_options', { hid: hunt })).data).toEqual({ personalise: 'off', interests: [], needs: [], travel: false });
 		expect((await stranger.rpc('hunt_options', { hid: hunt })).error).not.toBeNull();
 	});
 	it('stops players setting their team’s stops', async () => {

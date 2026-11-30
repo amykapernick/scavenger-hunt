@@ -9,7 +9,7 @@ export const randomCode = (n = 8) => {
 };
 
 export const defaultSettings = (): RouteSettings => ({
-	flow: 'fixed', pinLastStop: true, scoring: 'points', wrongPenalty: 0, hintPenaltySec: 120, skipPenaltySec: 600, allowSkip: true, askLocation: false, personalise: 'off', stopCount: null,
+	flow: 'fixed', pinLastStop: true, scoring: 'points', wrongPenalty: 0, hintPenaltySec: 120, skipPenaltySec: 600, allowSkip: true, askLocation: false, personalise: 'off', stopCount: null, maxKm: 5, shortestOrder: true,
 });
 
 export const INTERESTS = ['Sightseeing', 'Food', 'Drink', 'Exploring', 'Activities', 'Walking', 'History', 'Nature', 'Art', 'Animals', 'Shopping', 'Photo spots'];
@@ -28,7 +28,7 @@ export const newChallenge = (kind: ChallengeKind = 'text'): Challenge => {
 };
 
 export const newStop = (): Stop => ({
-	id: uid(), title: '', clue: '', gate: null, location: { name: '' }, body: '', challenges: [], outro: '', next: { type: 'next' }, region: '', durationMin: null, mustDo: false, interests: [], needs: [],
+	id: uid(), title: '', clue: '', gate: null, location: { name: '' }, body: '', challenges: [], outro: '', next: { type: 'next' }, durationMin: null, mustDo: false, interests: [], needs: [],
 });
 
 export const newRoute = (name = 'New route'): RouteContent => ({
@@ -110,6 +110,8 @@ export const parseRouteFile = (input: unknown): RouteContent => {
 			pinLastStop: s.pinLastStop !== false, allowSkip: s.allowSkip !== false, askLocation: s.askLocation === true,
 			personalise: ['auto', 'approve'].includes(s.personalise) ? s.personalise : 'off',
 			stopCount: Number.isInteger(s.stopCount) && s.stopCount > 0 ? s.stopCount : null,
+			maxKm: s.maxKm === undefined ? base.settings.maxKm : typeof s.maxKm === 'number' && s.maxKm > 0 ? s.maxKm : null,
+			shortestOrder: s.shortestOrder !== false,
 			wrongPenalty: num(s.wrongPenalty), hintPenaltySec: num(s.hintPenaltySec, 120), skipPenaltySec: num(s.skipPenaltySec, 600),
 		},
 		interests: Array.isArray(r.interests) ? texts(r.interests) : base.interests,
@@ -124,7 +126,7 @@ export const parseRouteFile = (input: unknown): RouteContent => {
 				id: str(x?.id) || uid(), title: str(x?.title), clue: str(x?.clue), clueImage: image(x?.clueImage), gate: x?.gate ? readChallenge(x.gate) : null,
 				location: { name: str(x?.location?.name), address: str(x?.location?.address) || undefined, lat: typeof x?.location?.lat === 'number' ? x.location.lat : null, lng: typeof x?.location?.lng === 'number' ? x.location.lng : null },
 				body: str(x?.body), image: image(x?.image), challenges: arr(x?.challenges).map(readChallenge), outro: str(x?.outro), next,
-				region: str(x?.region), durationMin: typeof x?.durationMin === 'number' && x.durationMin > 0 ? x.durationMin : null, mustDo: x?.mustDo === true, interests: texts(x?.interests), needs: texts(x?.needs),
+				durationMin: typeof x?.durationMin === 'number' && x.durationMin > 0 ? x.durationMin : null, mustDo: x?.mustDo === true, interests: texts(x?.interests), needs: texts(x?.needs),
 			};
 		}),
 	};

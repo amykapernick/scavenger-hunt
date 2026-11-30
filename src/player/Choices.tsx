@@ -34,7 +34,7 @@ export default function Choices({ s }: { s: Session }) {
 			<p>Your team’s stops are chosen from everyone’s answers. The organiser can see yours. Teammates only see the result.</p>
 			{group('interests', 'What do you enjoy?', 'Stops that match more of you come first.')}
 			{group('needs', 'What does your team need?', 'Stops that may not suit are left out, or offered as optional.')}
-			{o.regions && <Check label="I don’t mind driving" help="If everyone ticks this, your stops can be further apart." checked={mine.driving} onChange={(driving) => change({ driving })} />}
+			{o.travel && <Check label="I don’t mind driving" help="If everyone ticks this, your stops can be further apart." checked={mine.driving} onChange={(driving) => change({ driving })} />}
 		</section>
 	);
 }

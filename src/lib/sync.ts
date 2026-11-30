@@ -5,7 +5,7 @@ import { cacheAssets } from './assets';
 import { db, type HuntInfo, type LocalEvent, type Message, type Session } from './db';
 import { ok, playerApi } from './supabase';
 
-const HUNT_COLS = 'id,name,status,started_at,ended_at,settings,results,version_id';
+const HUNT_COLS = 'id,name,status,started_at,ended_at,settings,results,version_id,starts_at,ends_at';
 /** Rows can commit out of sequence order, so always re-read a little way back. */
 const OVERLAP = 200;
 

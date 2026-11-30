@@ -23,7 +23,6 @@ export interface RouteSettings {
 	hintPenaltySec: number;
 	skipPenaltySec: number;
 	allowSkip: boolean;
-	timeLimitMin: number | null;
 	askLocation: boolean;
 }
 

@@ -7,6 +7,10 @@ export interface HuntInfo {
 	status: 'draft' | 'live' | 'ended';
 	started_at: string | null;
 	ended_at: string | null;
+	/** Nothing shows before this. */
+	starts_at: string | null;
+	/** When to be back. A guide, not a cut-off. */
+	ends_at: string | null;
 	settings: Partial<RouteSettings>;
 	results: ResultRow[] | null;
 	version_id: string;

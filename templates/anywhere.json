@@ -19,7 +19,6 @@
 			"hintPenaltySec": 120,
 			"skipPenaltySec": 600,
 			"allowSkip": true,
-			"timeLimitMin": null,
 			"askLocation": false
 		},
 		"finishMessage": "Practice complete. You’re ready for the real thing!",

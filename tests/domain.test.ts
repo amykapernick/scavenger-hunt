@@ -127,9 +127,8 @@ describe('engine', () => {
 		const s = await play([ev('start', 0), wrong(1), h(1), h(2), ok('a1c1', 3), wrong(4), ok('a1c1', 5)]);
 		expect(s.score).toBe(10 - 1 - 2);
 	});
-	it('ignores play after the time limit or the end, but not organiser decisions', async () => {
+	it('ignores play after the end, but not organiser decisions', async () => {
 		const e = [ev('start', 0), ok('a1c1', 11), ev('org_score', 20, {}, { delta: 5 })];
-		expect((await play(e, { timeLimitMin: 10 })).score).toBe(5);
 		expect((await play(e, {}, { startOffset: 0, huntEndedAt: new Date(T0 + 600_000).toISOString() })).score).toBe(5);
 		expect((await play(e)).score).toBe(15);
 	});

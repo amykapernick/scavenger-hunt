@@ -8,7 +8,6 @@ export default function SettingsForm({ value: s, onChange }: { value: RouteSetti
 			<div className="grid">
 				<Select label="Order of stops" value={s.flow} onChange={(flow: FlowMode) => onChange({ flow })} options={[['fixed', 'Fixed: everyone goes in order'], ['rotated', 'Rotated: teams start at different stops'], ['branching', 'Branching: choices decide what’s next']]} />
 				<Select label="Winner" value={s.scoring} onChange={(scoring: ScoringMode) => onChange({ scoring })} options={[['points', 'Most points'], ['time', 'Fastest time'], ['none', 'Just for fun']]} />
-				<Num label="Time limit (minutes)" help="From when each team starts. Empty for none." min={1} value={s.timeLimitMin} onChange={(v) => onChange({ timeLimitMin: v && v > 0 ? v : null })} />
 			</div>
 			{s.flow === 'rotated' && <Check label="Everyone finishes at the last stop" checked={s.pinLastStop} onChange={(pinLastStop) => onChange({ pinLastStop })} />}
 			{s.scoring === 'points' && <Num label="Points lost per wrong answer" min={0} value={s.wrongPenalty} onChange={(v) => onChange({ wrongPenalty: v ?? 0 })} />}

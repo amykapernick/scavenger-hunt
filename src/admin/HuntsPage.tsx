@@ -4,10 +4,19 @@ import { Button, Check, Modal, Notice, Select, Text, useAction } from '../ui/kit
 import * as api from './api';
 import { useLoad } from './useLoad';
 
-export const huntDates = (h: { starts_on: string | null; ends_on: string | null }) => {
-	const f = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-	return !h.starts_on ? '' : h.ends_on && h.ends_on !== h.starts_on ? `${f(h.starts_on)} to ${f(h.ends_on)}` : f(h.starts_on);
+export const huntDates = (h: { starts_at: string | null; ends_at: string | null }) => {
+	const day = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+	const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	const full = (d: Date) => `${day(d)}, ${time(d)}`;
+	if (!h.starts_at) return h.ends_at ? `Back by ${full(new Date(h.ends_at))}` : '';
+	const a = new Date(h.starts_at);
+	if (!h.ends_at) return full(a);
+	const b = new Date(h.ends_at);
+	return day(a) === day(b) ? `${full(a)} to ${time(b)}` : `${full(a)} to ${full(b)}`;
 };
+/** For datetime-local inputs, which are in the organiser's own time zone. */
+export const toLocal = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+export const fromLocal = (v: string) => v ? new Date(v).toISOString() : null;
 const STATUS = { draft: 'Not open', live: 'Live', ended: 'Ended' };
 
 const NewHunt = ({ onClose }: { onClose: () => void }) => {
@@ -22,13 +31,13 @@ const NewHunt = ({ onClose }: { onClose: () => void }) => {
 	const latest = versions.data?.find((v) => v.route_id === routeId);
 	return (
 		<Modal title="New hunt" onClose={onClose}>
-			<form className="stack" onSubmit={(e) => { e.preventDefault(); if (latest) void act.run(async () => go(`/admin/hunts/${await api.createHunt({ name: name.trim(), route_id: routeId, version_id: latest.id, starts_on: from || null, ends_on: to || null, settings: {} })}`)); }}>
+			<form className="stack" onSubmit={(e) => { e.preventDefault(); if (latest) void act.run(async () => go(`/admin/hunts/${await api.createHunt({ name: name.trim(), route_id: routeId, version_id: latest.id, starts_at: fromLocal(from), ends_at: fromLocal(to), settings: {} })}`)); }}>
 				<Select label="Route" value={routeId} onChange={setRouteId} options={[['', 'Choose a route…'], ...(routes.data ?? []).filter((r) => !r.archived_at).map((r): [string, string] => [r.id, r.name])]} />
 				{routeId && versions.data && !latest && <Notice>This route hasn’t been published yet. <Link to={`/admin/routes/${routeId}`}>Open it to publish</Link></Notice>}
 				<Text label="Hunt name" value={name} onChange={setName} required placeholder="Around Perth, Nov 2026" />
-				<div className="grid"><Text label="Starts" type="date" value={from} onChange={setFrom} /><Text label="Ends" type="date" value={to} onChange={setTo} help="For hunts over several days" /></div>
+				<div className="grid"><Text label="Starts" type="datetime-local" value={from} onChange={setFrom} help="Teams see nothing before this" /><Text label="Back by" type="datetime-local" value={to} onChange={setTo} help="A guide. Nobody is cut off" /></div>
 				{act.error && <Notice tone="error">{act.error}</Notice>}
-				<Button type="submit" disabled={!latest || !name.trim() || act.busy}>Create hunt</Button>
+				<Button type="submit" disabled={!latest || !name.trim() || act.busy || (!!from && !!to && to <= from)}>Create hunt</Button>
 			</form>
 		</Modal>
 	);

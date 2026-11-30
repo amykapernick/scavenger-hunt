@@ -8,7 +8,7 @@ import { templates } from '../lib/templates';
 
 export interface RouteRow { id: string; name: string; draft: RouteContent; archived_at: string | null; created_at: string; updated_at: string }
 export interface VersionRow { id: string; route_id: string; version: number; created_at: string }
-export interface HuntRow extends HuntInfo { route_id: string; starts_on: string | null; ends_on: string | null; archived_at: string | null; created_at: string }
+export interface HuntRow extends HuntInfo { route_id: string; archived_at: string | null; created_at: string }
 export interface TeamRow { id: string; hunt_id: string; name: string; join_code: string; start_offset: number }
 export interface PlayerRow { id: string; team_id: string; name: string; last_seen: string }
 export interface LocationRow { id: string; name: string; address: string; notes: string; lat: number | null; lng: number | null; tags: string[] }
@@ -94,11 +94,11 @@ export const importLocations = async (data: unknown) => {
 
 // Hunts (one playing of a route)
 export const listHunts = async () => ok(await api.from('hunts').select('*, routes(name)').order('created_at', { ascending: false })) as (HuntRow & { routes: { name: string } })[];
-export const createHunt = async (h: { name: string; route_id: string; version_id: string; starts_on: string | null; ends_on: string | null; settings: Partial<RouteSettings> }) => (ok(await api.from('hunts').insert(h).select('id').single()) as { id: string }).id;
+export const createHunt = async (h: { name: string; route_id: string; version_id: string; starts_at: string | null; ends_at: string | null; settings: Partial<RouteSettings> }) => (ok(await api.from('hunts').insert(h).select('id').single()) as { id: string }).id;
 export const updateHunt = async (id: string, patch: Partial<HuntRow>) => { ok(await api.from('hunts').update(patch).eq('id', id)); };
 /** Same route and settings, fresh teams with new codes and no progress. */
 export const duplicateHunt = async (h: HuntRow, withTeams: boolean) => {
-	const id = await createHunt({ name: `${h.name} (copy)`, route_id: h.route_id, version_id: h.version_id, starts_on: null, ends_on: null, settings: h.settings });
+	const id = await createHunt({ name: `${h.name} (copy)`, route_id: h.route_id, version_id: h.version_id, starts_at: null, ends_at: null, settings: h.settings });
 	if (withTeams) for (const t of await listTeams(h.id)) await addTeam(id, t.name, t.start_offset);
 	return id;
 };
@@ -109,6 +109,26 @@ export const getHunt = async (id: string) => {
 		api.from('route_versions').select('version,source').eq('id', hunt.version_id).single().then(ok),
 	]);
 	return { hunt, pkg: pkg.content as PlayerPackage, source: version.source as RouteContent, version: version.version as number };
+};
+const removePhotos = async (paths: string[]) => {
+	const gone = ok(await api.storage.from('photos').remove(paths)) as unknown[];
+	// Storage reports success even when it deletes nothing.
+	if (gone.length < paths.length) throw new Error('Some photos couldn’t be deleted. Try again.');
+};
+export const deletePhoto = (path: string) => removePhotos([path]);
+export const getPhoto = async (path: string) => { const { data, error } = await api.storage.from('photos').download(path); if (error) throw error; return data; };
+/** Photos, locations and messages. Names, scores and results stay. */
+export const cleanHunt = async (huntId: string) => {
+	const folders = ok(await api.storage.from('photos').list(huntId, { limit: 1000 })) as { name: string }[];
+	for (const f of folders) {
+		for (;;) {
+			const files = ok(await api.storage.from('photos').list(`${huntId}/${f.name}`, { limit: 100 })) as { name: string }[];
+			if (!files.length) break;
+			await removePhotos(files.map((x) => `${huntId}/${f.name}/${x.name}`));
+		}
+	}
+	const { error } = await api.rpc('clean_hunt', { hid: huntId });
+	if (error) throw new Error(error.message);
 };
 export const listTeams = async (huntId: string) => ok(await api.from('teams').select('*').eq('hunt_id', huntId).order('created_at')) as TeamRow[];
 export const addTeam = async (hunt_id: string, name: string, start_offset: number) => { ok(await api.from('teams').insert({ hunt_id, name, start_offset, join_code: randomCode() })); };

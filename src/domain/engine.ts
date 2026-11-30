@@ -27,7 +27,6 @@ export interface StopState {
 export interface TeamState {
 	startedAt: string | null;
 	finishedAt: string | null;
-	deadline: string | null;
 	path: StopState[];
 	current: StopState | null;
 	/** null when the length depends on choices not made yet. */
@@ -62,9 +61,7 @@ const blank = (): ChallengeState => ({ done: false, skipped: false, doneAt: null
 export const computeTeam = (pkg: PlayerPackage, settings: RouteSettings, ctx: TeamContext, all: HuntEvent[]): TeamState => {
 	const sorted = [...new Map(all.map((e) => [e.id, e])).values()].sort(compareEvents);
 	const startedAt = sorted.find((e) => e.type === 'start')?.at ?? null;
-	const limits = [ctx.huntEndedAt, startedAt && settings.timeLimitMin ? new Date(Date.parse(startedAt) + settings.timeLimitMin * 60_000).toISOString() : null].filter((x): x is string => !!x);
-	const cutoff = limits.length ? Math.min(...limits.map((l) => Date.parse(l))) : Infinity;
-	const deadline = startedAt && settings.timeLimitMin ? limits[limits.length - 1] : null;
+	const cutoff = ctx.huntEndedAt ? Date.parse(ctx.huntEndedAt) : Infinity;
 
 	const challenges = new Map<string, ChallengeState>();
 	const left = new Map<string, string>();
@@ -81,7 +78,7 @@ export const computeTeam = (pkg: PlayerPackage, settings: RouteSettings, ctx: Te
 		Object.assign(c, { done: true, doneAt: e.at, value });
 	};
 	for (const e of sorted) {
-		// Organiser decisions (reviews, adjustments) still count after time is up; play doesn't.
+		// Organiser decisions (reviews, adjustments) still count after the hunt ends; play doesn't.
 		if (!e.type.startsWith('org_') && Date.parse(e.at) > cutoff) continue;
 		const c = e.challenge_id ? get(e.challenge_id) : null;
 		switch (e.type) {
@@ -162,7 +159,7 @@ export const computeTeam = (pkg: PlayerPackage, settings: RouteSettings, ctx: Te
 
 	const current = path.find((p) => !p.left) ?? null;
 	return {
-		startedAt, finishedAt, deadline, path, current, challenges, score, adjustments, penaltySec,
+		startedAt, finishedAt, path, current, challenges, score, adjustments, penaltySec,
 		totalStops: settings.flow === 'branching' ? null : order.length,
 		resultSec: startedAt && finishedAt ? Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000) + penaltySec : null,
 	};

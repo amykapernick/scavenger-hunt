@@ -4,6 +4,7 @@ import { createBrowserRouter, Link, RouterProvider } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import '@fontsource-variable/bricolage-grotesque';
 import './styles.css';
+import './player/install';
 import Home from './player/Home';
 import Play from './player/Play';
 

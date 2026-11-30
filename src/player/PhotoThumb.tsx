@@ -15,5 +15,5 @@ export default function PhotoThumb({ id, path, local, admin }: { id: string; pat
 		void (admin ? adminApi : playerApi).storage.from('photos').createSignedUrl(path, 3600).then(({ data }) => { if (!gone) setSrc(data?.signedUrl ?? null); }, () => undefined);
 		return () => { gone = true; };
 	}, [id, path, local?.id, admin]);
-	return src ? <a href={src} target="_blank" rel="noreferrer"><img src={src} alt="Submitted photo" /></a> : <span className="thumb-wait">Waiting for upload</span>;
+	return src ? <a href={src} target="_blank" rel="noreferrer"><img src={src} alt="Submitted photo" /></a> : <span className="thumb-wait">{admin ? 'Not uploaded, or deleted' : 'Not available yet'}</span>;
 }

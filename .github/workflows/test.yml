@@ -1,0 +1,30 @@
+name: Test
+on:
+  push:
+    branches: [prod, rebuild]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx supabase start -x logflare,vector,imgproxy,edge-runtime,studio
+      - name: Point the app at the local database
+        run: |
+          npx supabase status -o env > status.env
+          { echo "VITE_SUPABASE_URL=http://127.0.0.1:55321"; echo "VITE_SUPABASE_KEY=$(sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p' status.env)"; } > .env.local
+          rm status.env
+          test -n "$(sed -n 's/^VITE_SUPABASE_KEY=//p' .env.local)"
+      - run: npm run build
+      - run: npm test
+      - run: npm run db:reset
+      - run: npm run test:e2e

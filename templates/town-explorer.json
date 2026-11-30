@@ -19,7 +19,6 @@
 			"hintPenaltySec": 120,
 			"skipPenaltySec": 600,
 			"allowSkip": true,
-			"timeLimitMin": null,
 			"askLocation": false
 		},
 		"finishMessage": "That’s everything. Head inside for drinks!",

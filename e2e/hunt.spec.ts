@@ -68,8 +68,9 @@ test('organise, play offline on two phones, and finish', async ({ browser }) => 
 	const ids = await route.locator('option', { hasText: 'Try it anywhere' }).evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
 	for (const id of ids) { await route.selectOption(id); await org.waitForTimeout(400); if (!(await org.getByText('published yet').isVisible())) break; }
 	await org.getByLabel('Hunt name').fill('Around Perth, Nov 2026');
-	await org.getByLabel('Starts').fill('2026-11-30');
-	await org.getByLabel('Ends').fill('2026-12-01');
+	const local = (ms: number) => { const d = new Date(Date.now() + ms); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+	await org.getByLabel('Starts').fill(local(3_600_000));
+	await org.getByLabel('Back by').fill(local(7_200_000));
 	await org.getByRole('button', { name: 'Create hunt' }).click();
 	await org.getByRole('tab', { name: 'Teams' }).click();
 	await org.getByLabel('New team').fill('Quokkas');
@@ -81,7 +82,18 @@ test('organise, play offline on two phones, and finish', async ({ browser }) => 
 	await expect(a.p.getByText('hasn’t opened yet')).toBeVisible();
 	const b = await phone(browser, code, 'Bob', errors);
 	await org.getByRole('button', { name: 'Open the hunt' }).click();
+	// Open, but nothing shows until the start time
+	await expect(a.p.getByText('to go')).toBeVisible({ timeout: 40_000 });
+	await expect(a.p.getByRole('button', { name: 'Start the hunt' })).toBeHidden();
+	await expect(a.p.getByText('Base camp')).toBeHidden();
+	await expect(a.p.getByText('Back by')).toBeVisible();
+	await org.getByRole('tab', { name: 'Settings' }).click();
+	await org.getByLabel('Starts').fill(local(-60_000));
+	await org.getByLabel('Back by').fill(local(-60_000));
+	await org.getByRole('button', { name: 'Save details' }).click();
 	await expect(a.p.getByRole('button', { name: 'Start the hunt' })).toBeVisible({ timeout: 40_000 });
+	// Past the finish time is a nudge, not a lock
+	await expect(a.p.getByText('start heading back')).toBeVisible();
 	await expect(b.p.getByRole('button', { name: 'Start the hunt' })).toBeVisible({ timeout: 40_000 });
 	await a.p.getByRole('button', { name: 'Start the hunt' }).click();
 	await expect(b.p.getByRole('heading', { name: 'Base camp' })).toBeVisible({ timeout: 10_000 });
@@ -151,6 +163,23 @@ test('organise, play offline on two phones, and finish', async ({ browser }) => 
 	await org.getByRole('button', { name: 'Publish results' }).click();
 	await expect(b.p.getByRole('heading', { name: 'Results' })).toBeVisible({ timeout: 40_000 });
 
+	// Photos can be saved by the team and the organiser, then cleaned up
+	await b.p.getByText('Team photos (1)').click();
+	await b.p.getByRole('button', { name: 'Get our photos' }).click();
+	const zip = b.p.waitForEvent('download');
+	await b.p.getByRole('button', { name: 'Download as zip' }).click();
+	expect((await zip).suggestedFilename()).toContain('Quokkas photos.zip');
+	await org.getByRole('tab', { name: /Photos/ }).click();
+	const all = org.waitForEvent('download');
+	await org.getByRole('button', { name: 'Download all photos' }).click();
+	expect((await all).suggestedFilename()).toContain('photos.zip');
+	await org.getByRole('tab', { name: 'Settings' }).click();
+	await org.getByRole('button', { name: 'Delete photos, locations and messages' }).click();
+	await org.getByRole('tab', { name: 'Progress' }).click();
+	await expect(org.getByRole('cell', { name: '57' })).toBeVisible();
+	await org.getByRole('tab', { name: 'Teams' }).click();
+	await expect(org.getByText('2 players')).toBeVisible();
+
 	// Duplicate: same route, clean slate
 	await org.getByRole('link', { name: '← Hunts' }).click();
 	await org.getByRole('button', { name: 'Duplicate' }).click();
@@ -168,4 +197,46 @@ test('practice hunt works and phones don’t scroll sideways', async ({ page }) 
 	await page.getByRole('button', { name: 'Start the hunt' }).click();
 	await expect(page.getByRole('heading', { name: 'Base camp' })).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('organiser can reset a forgotten password', async ({ page, request }) => {
+	await page.goto('/admin');
+	await page.getByRole('button', { name: 'Forgot your password?' }).click();
+	await page.getByLabel('Email').fill('owner@example.com');
+	await page.getByRole('button', { name: 'Send reset link' }).click();
+	await expect(page.getByText('reset link is on its way')).toBeVisible();
+	const mail = 'http://127.0.0.1:55324/api/v1';
+	let id = '';
+	await expect.poll(async () => (id = (await (await request.get(`${mail}/messages`)).json()).messages?.[0]?.ID ?? '')).not.toBe('');
+	const body = (await (await request.get(`${mail}/message/${id}`)).json()) as { HTML: string };
+	await page.goto(body.HTML.match(/href="([^"]+)"/)![1].replace(/&amp;/g, '&'));
+	await page.getByLabel('New password').fill('a-brand-new-password');
+	await page.getByRole('button', { name: 'Save password' }).click();
+	await expect(page.getByRole('heading', { name: 'Hunts' })).toBeVisible();
+	await page.getByRole('button', { name: 'Sign out' }).click();
+	await page.getByLabel('Email').fill('owner@example.com');
+	await page.getByLabel('Password').fill('a-brand-new-password');
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Hunts' })).toBeVisible();
+});
+
+test('iPhones are told how to install', async ({ browser }) => {
+	const ctx = await browser.newContext({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' });
+	const page = await ctx.newPage();
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Play the practice hunt' }).click();
+	// Practice needs no install, so it stays out of the way
+	await expect(page.getByRole('button', { name: 'Start the hunt' })).toBeVisible();
+	await expect(page.getByText('Add this to your home screen')).toBeHidden();
+	const id = await page.evaluate(async () => {
+		const open = indexedDB.open('scavenger-hunt');
+		const db = await new Promise<IDBDatabase>((r) => { open.onsuccess = () => r(open.result); });
+		const store = db.transaction('sessions', 'readwrite').objectStore('sessions');
+		const get = store.get('local-practice');
+		return new Promise<string>((r) => { get.onsuccess = () => { store.put({ ...get.result, teamId: 'real', local: false }).onsuccess = () => r('real'); }; });
+	});
+	await page.goto(`/play/${id}`);
+	await expect(page.getByText('Add to Home Screen', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Not now' }).click();
+	await expect(page.getByText('Add this to your home screen')).toBeHidden();
 });

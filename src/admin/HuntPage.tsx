@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { computeTeam, rankTeams, type TeamState } from '../domain/engine';
 import type { RouteContent, RouteSettings } from '../domain/types';
+import { downloadZip, fetchPhotos, nameFiles } from '../lib/photos';
 import { adminApi } from '../lib/supabase';
 import PhotoThumb from '../player/PhotoThumb';
 import { Button, formatTime, Modal, Notice, Select, Text, useAction } from '../ui/kit';
 import * as api from './api';
-import { huntDates } from './HuntsPage';
+import { fromLocal, huntDates, toLocal } from './HuntsPage';
 import SettingsForm from './SettingsForm';
 import { useLoad } from './useLoad';
 
@@ -55,20 +56,31 @@ const TeamPanel = ({ team, state, settings, players, refresh }: { team: api.Team
 	);
 };
 
-const Photos = ({ rows, refresh }: { rows: { team: api.TeamRow; state: TeamState }[]; refresh: () => Promise<void> }) => {
+const Photos = ({ rows, huntName, refresh }: { huntName: string; rows: { team: api.TeamRow; state: TeamState }[]; refresh: () => Promise<void> }) => {
 	const act = useAction();
+	const [deleted, setDeleted] = useState(new Set<string>());
 	const [filter, setFilter] = useState<'pending' | 'all'>('pending');
-	const list = rows.flatMap(({ team, state }) => state.path.flatMap((p) => p.stop.challenges.flatMap((c) => state.challenges.get(c.id)!.photos.map((photo) => ({ team, c, photo }))))).filter((x) => filter === 'all' || x.photo.status === 'pending');
+	const [note, setNote] = useState('');
+	const every = rows.flatMap(({ team, state }) => state.path.flatMap((p) => p.stop.challenges.flatMap((c) => state.challenges.get(c.id)!.photos.map((photo) => ({ team, c, photo })))));
+	const list = every.filter((x) => filter === 'all' || x.photo.status === 'pending');
+	const save = () => act.run(async () => {
+		const { got, missing } = await fetchPhotos(nameFiles(every.map((x) => ({ folder: x.team.name, label: x.c.title, get: () => api.getPhoto(x.photo.path) }))));
+		if (got.length) await downloadZip(got, huntName);
+		setNote(missing ? `${missing} couldn’t be downloaded: not uploaded yet, or deleted.` : '');
+	});
 	const review = (x: typeof list[number], status: 'approved' | 'rejected', points?: number) => act.run(async () => { await api.organiserEvent(x.team, 'org_review', { challengeId: x.c.id }, { photoId: x.photo.id, status, points }); await refresh(); });
 	return (
 		<section>
 			<Select label="Show" value={filter} onChange={setFilter} options={[['pending', 'To review'], ['all', 'All photos']]} />
+			{every.length > 0 && <Button tone="plain" disabled={act.busy} onClick={save}>{act.busy ? 'Working…' : 'Download all photos'}</Button>}
+			{note && <Notice>{note}</Notice>}
 			{act.error && <Notice tone="error">{act.error}</Notice>}
 			{!list.length && <p>No photos {filter === 'pending' ? 'to review' : 'yet'}.</p>}
 			<ul className="photos">{list.map((x) => (
-				<li key={x.photo.id} className="card"><PhotoThumb admin id={x.photo.id} path={x.photo.path} /><strong>{x.team.name}</strong><span>{x.c.title} · {x.photo.status}</span>
+				<li key={x.photo.id} className="card">{deleted.has(x.photo.id) ? <span className="thumb-wait">Deleted</span> : <PhotoThumb admin id={x.photo.id} path={x.photo.path} />}<strong>{x.team.name}</strong><span>{x.c.title} · {x.photo.status}</span>
 					<form className="actions" onSubmit={(e) => { e.preventDefault(); void review(x, 'approved', Number(new FormData(e.currentTarget).get('points'))); }}>
 						<input name="points" type="number" aria-label="Points" defaultValue={x.photo.points ?? x.c.points} /><Button type="submit" tone="plain" disabled={act.busy}>Approve</Button><Button tone="danger" disabled={act.busy} onClick={() => review(x, 'rejected')}>Reject</Button>
+						<Button tone="danger" disabled={act.busy} onClick={() => { if (confirm('Delete this photo for good? The points stay as they are. Copies on players’ own phones aren’t affected.')) void act.run(async () => { await api.deletePhoto(x.photo.path); setDeleted((d) => new Set(d).add(x.photo.id)); if (x.photo.status === 'pending') await review(x, 'approved', x.c.points); }); }}>Delete</Button>
 					</form></li>
 			))}</ul>
 		</section>
@@ -158,7 +170,7 @@ export default function HuntPage() {
 					})}
 				</tbody></table></div>
 			</section>}
-			{tab === 'photos' && <Photos rows={rows.map((r) => ({ team: r.entry, state: r.state }))} refresh={refresh} />}
+			{tab === 'photos' && <Photos rows={rows.map((r) => ({ team: r.entry, state: r.state }))} huntName={hunt.name} refresh={refresh} />}
 			{tab === 'messages' && <section>
 				<form className="stack" onSubmit={(e) => { e.preventDefault(); void go(async () => { await api.sendMessage(id, null, msg.trim()); setMsg(''); }); }}><Text label="Message every team" area value={msg} onChange={setMsg} /><Button type="submit" disabled={!msg.trim() || msg.length > 1000 || act.busy}>Send to everyone</Button></form>
 				<ul className="list">{live.data?.messages.map((m) => <li key={m.id} className="card"><small>{m.team_id ? teams.find((t) => t.id === m.team_id)?.name : 'Everyone'} · {new Date(m.created_at).toLocaleString()}</small><p>{m.body}</p></li>)}</ul>
@@ -173,12 +185,13 @@ export default function HuntPage() {
 			</section>}
 			{tab === 'print' && <Print teams={teams} source={source} />}
 			{tab === 'settings' && <section className="stack">
-				<form className="stack" key={`${hunt.name}${hunt.starts_on}${hunt.ends_on}`} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void go(() => api.updateHunt(id, { name: String(f.get('name')).trim() || hunt.name, starts_on: String(f.get('from')) || null, ends_on: String(f.get('to')) || null })); }}>
+				<form className="stack" key={`${hunt.name}${hunt.starts_at}${hunt.ends_at}`} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void go(() => api.updateHunt(id, { name: String(f.get('name')).trim() || hunt.name, starts_at: fromLocal(String(f.get('from'))), ends_at: fromLocal(String(f.get('to'))) })); }}>
 					<label>Hunt name <input name="name" defaultValue={hunt.name} /></label>
-					<div className="grid"><label>Starts <input name="from" type="date" defaultValue={hunt.starts_on ?? ''} /></label><label>Ends <input name="to" type="date" defaultValue={hunt.ends_on ?? ''} /></label></div>
+					<div className="grid"><label>Starts <input name="from" type="datetime-local" defaultValue={toLocal(hunt.starts_at)} /></label><label>Back by (a guide) <input name="to" type="datetime-local" defaultValue={toLocal(hunt.ends_at)} /></label></div>
 					<Button type="submit" disabled={act.busy}>Save details</Button>
 				</form>
 				{versions.data?.[0] && versions.data[0].id !== hunt.version_id && hunt.status === 'draft' && <Notice>Version {versions.data[0].version} of the route has been published. <button type="button" className="link" onClick={() => go(() => api.updateHunt(id, { version_id: versions.data![0].id }))}>Use it for this hunt</button></Notice>}
+				{hunt.status === 'ended' && <fieldset><legend>Clean up</legend><p>Deletes this hunt’s photos, locations and messages. Player names, teams, scores and results stay. Players can save their team’s photos from the app, so give them time first. You can download everything from the Photos tab.</p><Button tone="danger" disabled={act.busy} onClick={() => { if (confirm(`Delete all photos, locations and messages for ${hunt.name}? Have teams saved their photos? This can’t be undone.`)) void go(() => api.cleanHunt(id)); }}>Delete photos, locations and messages</Button></fieldset>}
 				<h2>Settings for this hunt</h2>
 				{hunt.status !== 'draft' && <Notice>The hunt has opened. Changes here re-score and can re-route teams.</Notice>}
 				<SettingsForm value={{ ...settings, ...draft }} onChange={(p) => setDraft((d) => ({ ...d, ...p }))} />

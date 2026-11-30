@@ -9,7 +9,7 @@ export const randomCode = (n = 8) => {
 };
 
 export const defaultSettings = (): RouteSettings => ({
-	flow: 'fixed', pinLastStop: true, scoring: 'points', wrongPenalty: 0, hintPenaltySec: 120, skipPenaltySec: 600, allowSkip: true, timeLimitMin: null, askLocation: false,
+	flow: 'fixed', pinLastStop: true, scoring: 'points', wrongPenalty: 0, hintPenaltySec: 120, skipPenaltySec: 600, allowSkip: true, askLocation: false,
 });
 
 export const newChallenge = (kind: ChallengeKind = 'text'): Challenge => {
@@ -105,7 +105,6 @@ export const parseRouteFile = (input: unknown): RouteContent => {
 			scoring: ['points', 'time', 'none'].includes(s.scoring) ? s.scoring : 'points',
 			pinLastStop: s.pinLastStop !== false, allowSkip: s.allowSkip !== false, askLocation: s.askLocation === true,
 			wrongPenalty: num(s.wrongPenalty), hintPenaltySec: num(s.hintPenaltySec, 120), skipPenaltySec: num(s.skipPenaltySec, 600),
-			timeLimitMin: typeof s.timeLimitMin === 'number' && s.timeLimitMin > 0 ? s.timeLimitMin : null,
 		},
 		stops: r.stops.map((x: any): Stop => {
 			const n = x?.next ?? {};

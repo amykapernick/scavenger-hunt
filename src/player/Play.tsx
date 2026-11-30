@@ -8,6 +8,8 @@ import { record, syncTeam, useSync } from '../lib/sync';
 import { Button, Check, formatTime, Notice, Prose } from '../ui/kit';
 import { themeVars } from '../ui/theme';
 import ChallengeCard from './ChallengeCard';
+import InstallPrompt from './InstallPrompt';
+import MyPhotos from './MyPhotos';
 
 const useOnline = () => {
 	const [online, set] = useState(navigator.onLine);
@@ -34,11 +36,22 @@ const SyncBar = ({ s }: { s: Session }) => {
 	);
 };
 
-const Countdown = ({ deadline, offset }: { deadline: string; offset: number }) => {
-	const [now, setNow] = useState(Date.now());
-	useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-	const left = Math.max(0, (Date.parse(deadline) - now - offset) / 1000);
-	return <span className="chip">{left ? `⏱ ${formatTime(left)} left` : '⏱ Time’s up'}</span>;
+const clock = (iso: string) => {
+	const d = new Date(iso);
+	const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`;
+};
+/** Whether a moment has passed by the server's clock. Re-renders when it does. */
+const usePassed = (iso: string | null | undefined, offset: number) => {
+	const [, tick] = useState(0);
+	const left = iso ? Date.parse(iso) - Date.now() - offset : 0;
+	useEffect(() => {
+		if (!iso || left <= 0) return;
+		// Short hops keep it right if the phone sleeps or the organiser moves the time.
+		const t = setInterval(() => tick((n) => n + 1), Math.min(left > 120_000 ? 30_000 : 1000, left + 50));
+		return () => clearInterval(t);
+	}, [iso, left <= 0, left > 120_000]);
+	return { passed: !!iso && left <= 0, left: Math.max(0, left / 1000) };
 };
 
 const Where = ({ loc }: { loc: PlayerPackage['stops'][number]['location'] }) => {
@@ -65,7 +78,7 @@ const Header = ({ s, pkg, state, settings }: { s: Session; pkg: PlayerPackage; s
 			<h1>{s.local ? pkg.name : s.hunt.name}</h1>
 			<p>{s.teamName}{settings.scoring === 'points' && state.startedAt ? ` · ${state.score} points` : ''}</p>
 		</div>
-		{state.deadline && !state.finishedAt && <Countdown deadline={state.deadline} offset={s.clockOffset} />}
+		{s.hunt.ends_at && !state.finishedAt && <span className="chip">🏁 Back by {clock(s.hunt.ends_at)}</span>}
 	</header>
 );
 
@@ -88,19 +101,11 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 	const events = useLiveQuery(() => db.events.where({ team_id: teamId }).filter((e) => e.state !== 'rejected').toArray(), [teamId]);
 	const photos = useLiveQuery(() => db.photos.where({ teamId }).toArray(), [teamId]) ?? [];
 	useSync(teamId, session?.local);
-	const [tick, setTick] = useState(0);
+	const start = usePassed(session?.hunt.starts_at, session?.clockOffset ?? 0);
+	const end = usePassed(session?.hunt.ends_at, session?.clockOffset ?? 0);
 	const pkg = session?.pkg;
 	const settings = useMemo(() => pkg && { ...pkg.settings, ...session!.hunt.settings }, [pkg, session]);
 	const state = useMemo(() => pkg && settings && events ? computeTeam(pkg, settings, { startOffset: session!.startOffset, huntEndedAt: session!.hunt.ended_at }, events) : null, [pkg, settings, events, session]);
-
-	// Re-render once the time limit passes, so answering locks.
-	useEffect(() => {
-		if (!state?.deadline) return;
-		const ms = Date.parse(state.deadline) - Date.now() - (session?.clockOffset ?? 0);
-		if (ms <= 0 || ms > 2 ** 31 - 1) return;
-		const t = setTimeout(() => setTick((n) => n + 1), ms + 50);
-		return () => clearTimeout(t);
-	}, [state?.deadline, session?.clockOffset, tick]);
 
 	if (session === undefined || !events) return <main className="page"><p>Loading…</p></main>;
 	if (session === null) return <main className="page"><h1>Team not found</h1><p>This phone hasn’t joined that team. <Link to="/">Enter your team code</Link>.</p></main>;
@@ -109,14 +114,15 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 			<main className="page">
 				<h1>{session.hunt.name}</h1>
 				<p className="big">You’re in <strong>{session.teamName}</strong>!</p>
+				{session.hunt.starts_at && <p>Starts {clock(session.hunt.starts_at)}{session.hunt.ends_at && `, back by ${clock(session.hunt.ends_at)}`}</p>}
 				<p>{session.hunt.status === 'draft' ? 'The hunt hasn’t opened yet. Keep this page open, or come back with signal when it’s time to start.' : 'Downloading the hunt. Stay online for a moment.'}</p>
-				<TeamList s={session} /><SyncBar s={session} />
+				<InstallPrompt /><TeamList s={session} /><SyncBar s={session} />
 			</main>
 		);
 	}
 	const ended = session.hunt.status === 'ended';
-	const expired = !!state.deadline && Date.now() + session.clockOffset > Date.parse(state.deadline);
-	const locked = ended || expired;
+	const waiting = !session.local && !!session.hunt.starts_at && !start.passed;
+	const locked = ended || waiting;
 	const cur = state.current;
 	const past = state.path.filter((p) => p !== cur);
 	const cards = (p: typeof state.path[number], list = p.stop.challenges) => list.map((c) => (
@@ -129,10 +135,13 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 			<SyncBar s={session} />
 			<main className="page">
 				<Messages s={session} />
-				{locked && !state.finishedAt && <Notice>{ended ? 'This hunt has ended.' : 'Time’s up! Anything you’ve already done still counts.'}</Notice>}
+				{ended && !state.finishedAt && <Notice>This hunt has ended.</Notice>}
+				{waiting && <section className="card"><h2>Starts {clock(session.hunt.starts_at!)}</h2><p className="big">{formatTime(start.left)} to go</p><p>✓ Downloaded to this phone. You can lose signal now and it will still unlock on time.</p></section>}
+				{end.passed && !ended && !state.finishedAt && <Notice>⏰ It’s past the finish time, so start heading back. What you do still counts until the organiser ends the hunt.</Notice>}
+				{!session.local && !ended && <InstallPrompt />}
 				<Results s={session} />
 
-				{!state.startedAt && !ended && (
+				{!state.startedAt && !ended && !waiting && (
 					<section className="card">
 						<h2>Ready?</h2>
 						<Prose text={pkg.description} />
@@ -153,7 +162,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 					</section>
 				)}
 
-				{cur && (
+				{cur && !waiting && (
 					<section aria-live="polite">
 						<p className="progress">Stop {state.path.length}{state.totalStops ? ` of ${state.totalStops}` : ''}</p>
 						{(cur.stop.clue || cur.stop.clueImage) && (
@@ -176,7 +185,8 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 					</section>
 				)}
 
-				{past.length > 0 && <section><h2>Stops so far</h2>{past.map((p) => <details key={p.stop.id} className="card"><summary>✓ {p.stop.title}</summary><Where loc={p.stop.location} /><Prose text={p.stop.body} />{cards(p)}</details>)}</section>}
+				<MyPhotos s={session} state={state} photos={photos} />
+				{past.length > 0 && !waiting && <section><h2>Stops so far</h2>{past.map((p) => <details key={p.stop.id} className="card"><summary>✓ {p.stop.title}</summary><Where loc={p.stop.location} /><Prose text={p.stop.body} />{cards(p)}</details>)}</section>}
 				{state.startedAt && <details className="card"><summary>Team</summary><TeamList s={session} />
 					{settings.askLocation && !session.local && <Check label="Share my location with the organiser" checked={session.shareLocation} onChange={(v) => void db.sessions.update(teamId, { shareLocation: v })} />}
 				</details>}

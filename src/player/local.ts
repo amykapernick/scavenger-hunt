@@ -13,7 +13,7 @@ export const startLocal = async (key: string, route: RouteContent) => {
 	const pkg = await compileRoute(route);
 	await db.sessions.put({
 		teamId, playerId: 'local', playerName: 'You', joinCode: '', teamName: 'Practice team', startOffset: 0, pkg, mates: [], lastSeq: 0, clockOffset: 0, lastSync: null, messagesSeenAt: null, shareLocation: false, local: true,
-		hunt: { id: 'local', name: route.name, status: 'live', started_at: null, ended_at: null, settings: {}, results: null, version_id: 'local' },
+		hunt: { id: 'local', name: route.name, status: 'live', started_at: null, ended_at: null, starts_at: null, ends_at: null, settings: {}, results: null, version_id: 'local' },
 	});
 	return teamId;
 };

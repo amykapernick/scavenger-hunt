@@ -104,4 +104,21 @@ describe.skipIf(!local)('database permissions', () => {
 		const { error } = await a.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' });
 		expect(Number((error as any).statusCode)).toBe(409);
 	});
+	it('cleans up photos, locations and messages but keeps names and progress', async () => {
+		expect((await a.rpc('clean_hunt', { hid: hunt })).error).not.toBeNull();
+		expect((await org.rpc('clean_hunt', { hid: hunt })).error?.message).toContain('End the hunt');
+		const path = `${hunt}/${teamA.id}/${randomUUID()}.jpg`;
+		await a.storage.from('photos').upload(path, new Blob([new Uint8Array([255, 216, 255])], { type: 'image/jpeg' }), { contentType: 'image/jpeg' });
+		await a.storage.from('photos').remove([path]);
+		expect((await org.storage.from('photos').download(path)).error).toBeNull();
+		expect((await org.storage.from('photos').remove([path])).data).toHaveLength(1);
+		const before = (await org.from('events').select('id').eq('hunt_id', hunt)).data!.length;
+		await org.from('hunts').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', hunt);
+		expect((await org.rpc('clean_hunt', { hid: hunt })).error).toBeNull();
+		expect((await org.from('players').select('name').in('team_id', [teamA.id, teamB.id]).order('name')).data?.map((p) => p.name)).toEqual(['Ann', 'Bob']);
+		expect((await org.from('team_locations').select().eq('team_id', teamA.id)).data).toEqual([]);
+		expect((await org.from('messages').select().eq('hunt_id', hunt)).data).toEqual([]);
+		const events = (await org.from('events').select('id').eq('hunt_id', hunt)).data!;
+		expect(events).toHaveLength(before);
+	});
 });

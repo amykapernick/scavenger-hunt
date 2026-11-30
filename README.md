@@ -19,7 +19,7 @@ You need free [Supabase](https://supabase.com) and [Netlify](https://netlify.com
    ```
 3. **Supabase settings** (Authentication):
    - Sign In / Providers: turn on **Allow anonymous sign-ins** (how players join).
-   - URL Configuration: set the Site URL to your site's address.
+   - URL Configuration: set the Site URL to your site's address, and add that address followed by `/**` to Redirect URLs (for password resets).
    - Rate Limits: raise **anonymous sign-ins**. Everyone on one Wi-Fi network counts together, and the default is 30 an hour.
 4. **Site**: create a Netlify site from your fork with these variables, then deploy:
 
@@ -31,6 +31,15 @@ You need free [Supabase](https://supabase.com) and [Netlify](https://netlify.com
 
 5. **Claim it straight away**: open `/admin` and create an account. The first account becomes the owner. Invite others under People.
 
+### Organiser password resets
+
+Organisers can reset their own password from **Forgot your password?** on `/admin`. Players never have passwords. For it to work on your site:
+
+1. **Redirect URL**: under Authentication › URL Configuration, add `https://your-site/**`, or the link in the email won't be allowed to open your site.
+2. **Email**: Supabase's built-in email only sends to people on your Supabase project's team, and only a few an hour. If anyone else organises, add an SMTP provider (Resend, Postmark, Brevo…) under Authentication › Emails › SMTP Settings. The same goes for account confirmation emails.
+
+Without SMTP, the project owner can set someone's password in the Supabase dashboard under Authentication › Users.
+
 Supabase pauses free projects after about a week without use, so check it's awake before an event.
 
 ## Run a hunt
@@ -40,6 +49,9 @@ Supabase pauses free projects after about a week without use, so check it's awak
 3. Ask everyone to join and add the app to their home screen. **Open the hunt while they still have signal**, as that's when phones download it.
 4. Watch progress, review photos, send messages and help stuck teams.
 5. End the hunt, wait for phones to finish syncing, then publish the results.
+6. Teams can save their photos from the app, and you can download them all from Photos. Once they have, delete photos, locations and messages under Settings. Names, teams and scores stay.
+
+A hunt's **start time** hides everything until then, even on phones that have already downloaded it. Its **finish time** is a guide to when to be back, and nobody is cut off.
 
 ## Share routes
 

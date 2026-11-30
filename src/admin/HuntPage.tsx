@@ -1,0 +1,190 @@
+import QRCode from 'qrcode';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { computeTeam, rankTeams, type TeamState } from '../domain/engine';
+import type { RouteContent, RouteSettings } from '../domain/types';
+import { adminApi } from '../lib/supabase';
+import PhotoThumb from '../player/PhotoThumb';
+import { Button, formatTime, Modal, Notice, Select, Text, useAction } from '../ui/kit';
+import * as api from './api';
+import { huntDates } from './HuntsPage';
+import SettingsForm from './SettingsForm';
+import { useLoad } from './useLoad';
+
+const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+
+const Qr = ({ text, label, sub }: { text: string; label: string; sub?: string }) => {
+	const [src, setSrc] = useState('');
+	useEffect(() => { void QRCode.toDataURL(text, { width: 480, margin: 1, errorCorrectionLevel: 'M' }).then(setSrc); }, [text]);
+	return <figure className="qr">{src && <img src={src} alt={`QR code for ${label}`} />}<figcaption><strong>{label}</strong>{sub && <code>{sub}</code>}</figcaption></figure>;
+};
+
+const Print = ({ teams, source }: { teams: api.TeamRow[]; source: RouteContent }) => {
+	const codes = source.stops.flatMap((s) => [...(s.gate ? [s.gate] : []), ...s.challenges].flatMap((c) => c.kind === 'qr' ? [{ s, c }] : []));
+	return (
+		<section>
+			<div className="row no-print"><p>Give each team their code, and put the stop codes in place.</p><Button onClick={() => window.print()}>Print</Button></div>
+			<h2>Team codes</h2><div className="qrs">{teams.map((t) => <Qr key={t.id} label={t.name} sub={t.join_code} text={`${location.origin}/join/${t.join_code}`} />)}</div>
+			{codes.length > 0 && <><h2>Stop codes</h2><div className="qrs">{codes.map(({ s, c }) => <Qr key={c.id} label={`${s.title}: ${c.title}`} sub={c.code} text={`${location.origin}/code/${c.code}`} />)}</div></>}
+		</section>
+	);
+};
+
+const TeamPanel = ({ team, state, settings, players, refresh }: { team: api.TeamRow; state: TeamState; settings: RouteSettings; players: api.PlayerRow[]; refresh: () => Promise<void> }) => {
+	const act = useAction();
+	const [delta, setDelta] = useState('');
+	const [reason, setReason] = useState('');
+	const [hint, setHint] = useState('');
+	const [msg, setMsg] = useState('');
+	const go = (fn: () => Promise<void>) => act.run(async () => { await fn(); await refresh(); });
+	const cur = state.current;
+	const open = cur ? (cur.revealed ? cur.stop.challenges : cur.stop.gate ? [cur.stop.gate] : []).filter((c) => !state.challenges.get(c.id)!.done) : [];
+	return (
+		<div className="stack">
+			{act.error && <Notice tone="error">{act.error}</Notice>}
+			{cur && <fieldset><legend>Stuck? {cur.stop.title}{cur.revealed ? '' : ' (not revealed yet)'}</legend>
+				{open.map((c) => <div key={c.id} className="row"><span>{c.title}<small> · {state.challenges.get(c.id)!.attempts} wrong</small></span><span className="actions"><Button tone="plain" disabled={act.busy} onClick={() => go(() => api.organiserEvent(team, 'org_complete', { challengeId: c.id, stopId: cur.stop.id }))}>{c === cur.stop.gate ? 'Reveal stop' : 'Mark done'}</Button><Button tone="plain" disabled={!hint.trim() || act.busy} onClick={() => go(async () => { await api.organiserEvent(team, 'org_hint', { challengeId: c.id, stopId: cur.stop.id }, { text: hint.trim().slice(0, 500) }); setHint(''); })}>Send hint</Button></span></div>)}
+				{open.length > 0 && <Text label="Hint to send" value={hint} onChange={setHint} />}
+				<Button tone="danger" disabled={act.busy} onClick={() => { if (confirm(`Skip ${cur.stop.title} for ${team.name}?`)) void go(() => api.organiserEvent(team, 'org_skip_stop', { stopId: cur.stop.id })); }}>Skip this stop</Button>
+			</fieldset>}
+			{settings.scoring === 'points' && <form className="answer" onSubmit={(e) => { e.preventDefault(); const n = Number(delta); if (n) void go(async () => { await api.organiserEvent(team, 'org_score', {}, { delta: n, reason }); setDelta(''); setReason(''); }); }}><Text label="Adjust points" type="number" value={delta} onChange={setDelta} /><Text label="Reason" value={reason} onChange={setReason} /><Button type="submit" tone="plain" disabled={!Number(delta) || act.busy}>Apply</Button></form>}
+			{state.adjustments.length > 0 && <ul>{state.adjustments.map((a, i) => <li key={i}>{a.delta > 0 ? '+' : ''}{a.delta} {a.reason}</li>)}</ul>}
+			<form className="answer" onSubmit={(e) => { e.preventDefault(); void go(async () => { await api.sendMessage(team.hunt_id, team.id, msg.trim()); setMsg(''); }); }}><Text label={`Message ${team.name}`} value={msg} onChange={setMsg} maxLength={1000} /><Button type="submit" tone="plain" disabled={!msg.trim() || act.busy}>Send</Button></form>
+			<div><span className="label">Players</span>{players.length ? <ul>{players.map((p) => <li key={p.id}>{p.name} <small>seen {ago(p.last_seen)}</small> <button type="button" className="link" onClick={() => { if (confirm(`Remove ${p.name}? Their progress stays with the team.`)) void go(() => api.removePlayer(p.id)); }}>Remove</button></li>)}</ul> : <p>Nobody has joined yet.</p>}</div>
+		</div>
+	);
+};
+
+const Photos = ({ rows, refresh }: { rows: { team: api.TeamRow; state: TeamState }[]; refresh: () => Promise<void> }) => {
+	const act = useAction();
+	const [filter, setFilter] = useState<'pending' | 'all'>('pending');
+	const list = rows.flatMap(({ team, state }) => state.path.flatMap((p) => p.stop.challenges.flatMap((c) => state.challenges.get(c.id)!.photos.map((photo) => ({ team, c, photo }))))).filter((x) => filter === 'all' || x.photo.status === 'pending');
+	const review = (x: typeof list[number], status: 'approved' | 'rejected', points?: number) => act.run(async () => { await api.organiserEvent(x.team, 'org_review', { challengeId: x.c.id }, { photoId: x.photo.id, status, points }); await refresh(); });
+	return (
+		<section>
+			<Select label="Show" value={filter} onChange={setFilter} options={[['pending', 'To review'], ['all', 'All photos']]} />
+			{act.error && <Notice tone="error">{act.error}</Notice>}
+			{!list.length && <p>No photos {filter === 'pending' ? 'to review' : 'yet'}.</p>}
+			<ul className="photos">{list.map((x) => (
+				<li key={x.photo.id} className="card"><PhotoThumb admin id={x.photo.id} path={x.photo.path} /><strong>{x.team.name}</strong><span>{x.c.title} · {x.photo.status}</span>
+					<form className="actions" onSubmit={(e) => { e.preventDefault(); void review(x, 'approved', Number(new FormData(e.currentTarget).get('points'))); }}>
+						<input name="points" type="number" aria-label="Points" defaultValue={x.photo.points ?? x.c.points} /><Button type="submit" tone="plain" disabled={act.busy}>Approve</Button><Button tone="danger" disabled={act.busy} onClick={() => review(x, 'rejected')}>Reject</Button>
+					</form></li>
+			))}</ul>
+		</section>
+	);
+};
+
+type Tab = 'progress' | 'photos' | 'messages' | 'teams' | 'print' | 'settings';
+export default function HuntPage() {
+	const { id } = useParams() as { id: string };
+	const base = useLoad(() => api.getHunt(id), [id]);
+	const versions = useLoad(async () => base.data ? api.listVersions(base.data.hunt.route_id) : [], [base.data?.hunt.route_id]);
+	const live = useLoad(async () => {
+		const [teams, events, messages] = await Promise.all([api.listTeams(id), api.listEvents(id), api.listMessages(id)]);
+		const ids = teams.map((t) => t.id);
+		const [players, positions] = await Promise.all([api.listPlayers(ids), api.listPositions(ids)]);
+		return { teams, events, messages, players, positions };
+	}, [id]);
+	const [tab, setTab] = useState<Tab>('progress');
+	const [panel, setPanel] = useState<string | null>(null);
+	const [teamName, setTeamName] = useState('');
+	const [msg, setMsg] = useState('');
+	const [draft, setDraft] = useState<Partial<RouteSettings>>({});
+	const act = useAction();
+
+	useEffect(() => {
+		let t: ReturnType<typeof setTimeout> | undefined;
+		// Batch bursts, e.g. a phone coming back online with lots to send.
+		const soon = () => { clearTimeout(t); t = setTimeout(() => void live.reload(), 800); };
+		const ch = adminApi.channel(`hunt-${id}`)
+			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: `hunt_id=eq.${id}` }, soon)
+			.on('postgres_changes', { event: '*', schema: 'public', table: 'team_locations' }, soon)
+			.subscribe();
+		const timer = setInterval(() => { if (document.visibilityState === 'visible') void live.reload(); }, 45_000);
+		return () => { clearTimeout(t); clearInterval(timer); void adminApi.removeChannel(ch); };
+	}, [id, live.reload]);
+
+	const settings = useMemo(() => base.data && { ...base.data.pkg.settings, ...base.data.hunt.settings } as RouteSettings, [base.data]);
+	const rows = useMemo(() => {
+		if (!base.data || !settings || !live.data) return [];
+		const { pkg, hunt } = base.data;
+		const by = new Map<string, typeof live.data.events>();
+		for (const e of live.data.events) by.set(e.team_id, [...(by.get(e.team_id) ?? []), e]);
+		return rankTeams(live.data.teams.map((team) => ({ entry: team, state: computeTeam(pkg, settings, { startOffset: team.start_offset, huntEndedAt: hunt.ended_at }, by.get(team.id) ?? []) })), settings);
+	}, [base.data, settings, live.data]);
+
+	if (base.error) return <Notice tone="error">{base.error}</Notice>;
+	if (!base.data || !settings) return <p>Loading…</p>;
+	const { hunt, pkg, source, version } = base.data;
+	const refresh = async () => { await Promise.all([base.reload(), live.reload()]); };
+	const go = (fn: () => Promise<unknown>) => act.run(async () => { await fn(); await refresh(); });
+	const status = (s: 'live' | 'ended') => {
+		if (s === 'ended' && !confirm('End the hunt for everyone? Answers given after now won’t count.')) return;
+		void go(() => api.updateHunt(id, s === 'live' ? { status: 'live', started_at: hunt.started_at ?? new Date().toISOString(), ended_at: null, results: null } : { status: 'ended', ended_at: new Date().toISOString() }));
+	};
+	const results = () => rows.map((r) => ({ team_id: r.entry.id, name: r.entry.name, rank: r.rank, score: r.state.score, seconds: r.state.resultSec }));
+	const pending = rows.reduce((n, r) => n + [...r.state.challenges.values()].reduce((m, c) => m + c.photos.filter((p) => p.status === 'pending').length, 0), 0);
+	const tabs: [Tab, string][] = [['progress', 'Progress'], ['photos', `Photos${pending ? ` (${pending})` : ''}`], ['messages', 'Messages'], ['teams', 'Teams'], ['print', 'Print'], ['settings', 'Settings']];
+	const panelRow = rows.find((r) => r.entry.id === panel);
+	const teams = live.data?.teams ?? [];
+	const now = Date.now();
+	return (
+		<>
+			<p className="no-print"><Link to="/admin">← Hunts</Link></p>
+			<header className="row no-print"><div><h1>{hunt.name}</h1><p>{[huntDates(hunt), pkg.name, `version ${version}`].filter(Boolean).join(' · ')}</p></div>
+				<span className="actions">
+					{hunt.status === 'draft' && <Button tone="accent" disabled={act.busy || !teams.length} onClick={() => status('live')}>Open the hunt</Button>}
+					{hunt.status === 'live' && <Button tone="danger" disabled={act.busy} onClick={() => status('ended')}>End the hunt</Button>}
+					{hunt.status === 'ended' && <><Button disabled={act.busy} onClick={() => go(() => api.updateHunt(id, { results: results() }))}>{hunt.results ? 'Update published results' : 'Publish results'}</Button><Button tone="plain" disabled={act.busy} onClick={() => status('live')}>Reopen</Button></>}
+				</span></header>
+			{(live.error || act.error) && <Notice tone="error">{live.error ?? act.error}</Notice>}
+			{hunt.status === 'draft' && <Notice>{teams.length ? 'Teams can join now. Open the hunt so their phones download it, ideally before they lose signal.' : 'Add teams, then open the hunt.'}</Notice>}
+			{hunt.status === 'ended' && <Notice>Phones that were offline can still send what they did before the end, so wait for everyone to sync before publishing results.</Notice>}
+			<div className="tabs no-print" role="tablist">{tabs.map(([t, l]) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{l}</button>)}</div>
+
+			{tab === 'progress' && <section>
+				{!rows.length && <p>No teams yet.</p>}
+				<div className="table-wrap"><table><thead><tr>{settings.scoring !== 'none' && <th>Rank</th>}<th>Team</th><th>Now at</th><th>Done</th>{settings.scoring === 'points' && <th>Points</th>}<th>Time</th><th>Last seen</th><th /></tr></thead><tbody>
+					{rows.map(({ entry: t, state: s, rank }) => {
+						const ps = live.data!.players.filter((p) => p.team_id === t.id);
+						const seen = ps.map((p) => p.last_seen).sort().pop();
+						const at = live.data!.positions.filter((p) => p.team_id === t.id).sort((a, b) => b.at.localeCompare(a.at))[0];
+						return <tr key={t.id}>{settings.scoring !== 'none' && <td>{rank}</td>}<th scope="row">{t.name}</th>
+							<td>{s.finishedAt ? '🏁 Finished' : s.current ? `${s.current.stop.title}${s.current.revealed ? '' : ' 🔒'}` : 'Not started'}{at && <><br /><a href={`https://www.google.com/maps/search/?api=1&query=${at.lat},${at.lng}`} target="_blank" rel="noreferrer">📍 {ago(at.at)}</a></>}</td>
+							<td>{s.path.filter((p) => p.left).length}{s.totalStops ? `/${s.totalStops}` : ''}</td>{settings.scoring === 'points' && <td>{s.score}</td>}
+							<td>{s.resultSec !== null ? formatTime(s.resultSec) : s.startedAt && hunt.status === 'live' ? formatTime(Math.max(0, (now - Date.parse(s.startedAt)) / 1000)) : ''}</td>
+							<td>{seen ? ago(seen) : 'Not joined'}</td><td><Button tone="plain" onClick={() => setPanel(t.id)} aria-label={`Help ${t.name}`}>Help</Button></td></tr>;
+					})}
+				</tbody></table></div>
+			</section>}
+			{tab === 'photos' && <Photos rows={rows.map((r) => ({ team: r.entry, state: r.state }))} refresh={refresh} />}
+			{tab === 'messages' && <section>
+				<form className="stack" onSubmit={(e) => { e.preventDefault(); void go(async () => { await api.sendMessage(id, null, msg.trim()); setMsg(''); }); }}><Text label="Message every team" area value={msg} onChange={setMsg} /><Button type="submit" disabled={!msg.trim() || msg.length > 1000 || act.busy}>Send to everyone</Button></form>
+				<ul className="list">{live.data?.messages.map((m) => <li key={m.id} className="card"><small>{m.team_id ? teams.find((t) => t.id === m.team_id)?.name : 'Everyone'} · {new Date(m.created_at).toLocaleString()}</small><p>{m.body}</p></li>)}</ul>
+			</section>}
+			{tab === 'teams' && <section>
+				<ul className="list">{teams.map((t) => <li key={t.id} className="card row">
+					<input aria-label="Team name" defaultValue={t.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== t.name) void go(() => api.updateTeam(t.id, { name: v })); }} /><code>{t.join_code}</code><span>{live.data!.players.filter((p) => p.team_id === t.id).length} players</span>
+					{settings.flow === 'rotated' && <Select label="Starts at" value={String(t.start_offset)} onChange={(v) => void go(() => api.updateTeam(t.id, { start_offset: Number(v) }))} options={pkg.stops.slice(0, settings.pinLastStop && pkg.stops.length > 1 ? -1 : undefined).map((s, i): [string, string] => [String(i), s.title])} />}
+					<Button tone="danger" onClick={() => { if (confirm(`Delete ${t.name} and all its progress?`)) void go(() => api.deleteTeam(t.id)); }}>Delete</Button>
+				</li>)}</ul>
+				<form className="answer" onSubmit={(e) => { e.preventDefault(); const pool = Math.max(1, pkg.stops.length - (settings.pinLastStop ? 1 : 0)); void go(async () => { await api.addTeam(id, teamName.trim(), teams.length % pool); setTeamName(''); }); }}><Text label="New team" value={teamName} onChange={setTeamName} /><Button type="submit" disabled={!teamName.trim() || act.busy}>Add team</Button></form>
+			</section>}
+			{tab === 'print' && <Print teams={teams} source={source} />}
+			{tab === 'settings' && <section className="stack">
+				<form className="stack" key={`${hunt.name}${hunt.starts_on}${hunt.ends_on}`} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void go(() => api.updateHunt(id, { name: String(f.get('name')).trim() || hunt.name, starts_on: String(f.get('from')) || null, ends_on: String(f.get('to')) || null })); }}>
+					<label>Hunt name <input name="name" defaultValue={hunt.name} /></label>
+					<div className="grid"><label>Starts <input name="from" type="date" defaultValue={hunt.starts_on ?? ''} /></label><label>Ends <input name="to" type="date" defaultValue={hunt.ends_on ?? ''} /></label></div>
+					<Button type="submit" disabled={act.busy}>Save details</Button>
+				</form>
+				{versions.data?.[0] && versions.data[0].id !== hunt.version_id && hunt.status === 'draft' && <Notice>Version {versions.data[0].version} of the route has been published. <button type="button" className="link" onClick={() => go(() => api.updateHunt(id, { version_id: versions.data![0].id }))}>Use it for this hunt</button></Notice>}
+				<h2>Settings for this hunt</h2>
+				{hunt.status !== 'draft' && <Notice>The hunt has opened. Changes here re-score and can re-route teams.</Notice>}
+				<SettingsForm value={{ ...settings, ...draft }} onChange={(p) => setDraft((d) => ({ ...d, ...p }))} />
+				<Button disabled={act.busy || !Object.keys(draft).length} onClick={() => go(async () => { await api.updateHunt(id, { settings: { ...hunt.settings, ...draft } }); setDraft({}); })}>Save settings</Button>
+			</section>}
+			{panelRow && <Modal title={panelRow.entry.name} onClose={() => setPanel(null)}><TeamPanel team={panelRow.entry} state={panelRow.state} settings={settings} players={live.data!.players.filter((p) => p.team_id === panel)} refresh={refresh} /></Modal>}
+		</>
+	);
+}

@@ -1,0 +1,238 @@
+{
+	"format": "scavenger-hunt-route",
+	"formatVersion": 1,
+	"autoInstall": true,
+	"route": {
+		"name": "Try it anywhere",
+		"description": "A ten minute practice hunt you can play from the couch or the park. Shows ciphers, a branching choice and a photo challenge.",
+		"theme": {
+			"primary": "#275942",
+			"accent": "#ffb52e",
+			"background": "#f6f3e9",
+			"emoji": "🧭"
+		},
+		"settings": {
+			"flow": "branching",
+			"pinLastStop": true,
+			"scoring": "points",
+			"wrongPenalty": 1,
+			"hintPenaltySec": 120,
+			"skipPenaltySec": 600,
+			"allowSkip": true,
+			"timeLimitMin": null,
+			"askLocation": false
+		},
+		"finishMessage": "Practice complete. You’re ready for the real thing!",
+		"stops": [
+			{
+				"id": "a1",
+				"title": "Base camp",
+				"clue": "",
+				"gate": null,
+				"location": {
+					"name": ""
+				},
+				"body": "Every expedition starts somewhere. Gather your team and prove you’re ready.",
+				"challenges": [
+					{
+						"id": "a1c1",
+						"kind": "number",
+						"title": "Count the crew",
+						"prompt": "A stop sign, a triangle and a hexagon walk into a bar. How many sides walked in?",
+						"points": 10,
+						"required": true,
+						"hints": [
+							{
+								"id": "h1",
+								"text": "A stop sign is an octagon.",
+								"cost": 2
+							}
+						],
+						"answer": 17,
+						"tolerance": 0
+					},
+					{
+						"id": "a1c2",
+						"kind": "photo",
+						"title": "Team photo",
+						"prompt": "Take a photo of your team looking as adventurous as possible.",
+						"points": 5,
+						"required": false,
+						"hints": []
+					}
+				],
+				"outro": "Ready. Your first clue is in code.",
+				"next": {
+					"type": "next"
+				}
+			},
+			{
+				"id": "a2",
+				"title": "The crossroads",
+				"clue": "A message was carved into the signpost. Every letter has moved three places along the alphabet.",
+				"gate": {
+					"id": "a2g",
+					"kind": "cipher",
+					"title": "Signpost message",
+					"prompt": "Decode it to find the way.",
+					"points": 15,
+					"required": true,
+					"hints": [
+						{
+							"id": "h2",
+							"text": "D becomes A. Move every letter back by three.",
+							"cost": 2
+						}
+					],
+					"cipher": "caesar",
+					"key": "3",
+					"message": "Follow the river",
+					"answers": []
+				},
+				"location": {
+					"name": ""
+				},
+				"body": "The path splits in two. Pick carefully: you can’t come back.",
+				"challenges": [
+					{
+						"id": "a2c1",
+						"kind": "choice",
+						"title": "Which way?",
+						"prompt": "Your choice decides your next stop.",
+						"points": 0,
+						"required": true,
+						"hints": [],
+						"options": [
+							{
+								"id": "forest",
+								"label": "Into the forest"
+							},
+							{
+								"id": "hill",
+								"label": "Up the hill"
+							}
+						],
+						"correct": null
+					}
+				],
+				"outro": "",
+				"next": {
+					"type": "branch",
+					"challengeId": "a2c1",
+					"cases": {
+						"forest": "a3",
+						"hill": "a4"
+					},
+					"fallback": null
+				}
+			},
+			{
+				"id": "a3",
+				"title": "The forest",
+				"clue": "Under the trees, a bird taps on a branch.",
+				"gate": null,
+				"location": {
+					"name": ""
+				},
+				"body": "Tap, tap… tap. It’s trying to tell you something.",
+				"challenges": [
+					{
+						"id": "a3c1",
+						"kind": "cipher",
+						"title": "Birdsong",
+						"prompt": "What is it tapping?",
+						"points": 15,
+						"required": true,
+						"hints": [
+							{
+								"id": "h3",
+								"text": "It’s Morse code for a night bird.",
+								"cost": 2
+							}
+						],
+						"cipher": "morse",
+						"key": "",
+						"message": "owl",
+						"answers": []
+					}
+				],
+				"outro": "",
+				"next": {
+					"type": "goto",
+					"stopId": "a5"
+				}
+			},
+			{
+				"id": "a4",
+				"title": "The hilltop",
+				"clue": "From up here you can see everything.",
+				"gate": null,
+				"location": {
+					"name": ""
+				},
+				"body": "An old plaque is worn smooth, apart from some jumbled letters.",
+				"challenges": [
+					{
+						"id": "a4c1",
+						"kind": "cipher",
+						"title": "Worn plaque",
+						"prompt": "Unscramble the word.",
+						"points": 15,
+						"required": true,
+						"hints": [
+							{
+								"id": "h4",
+								"text": "It points north.",
+								"cost": 2
+							}
+						],
+						"cipher": "anagram",
+						"key": "",
+						"message": "compass",
+						"answers": []
+					}
+				],
+				"outro": "",
+				"next": {
+					"type": "goto",
+					"stopId": "a5"
+				}
+			},
+			{
+				"id": "a5",
+				"title": "Journey’s end",
+				"clue": "Both paths lead here.",
+				"gate": null,
+				"location": {
+					"name": ""
+				},
+				"body": "One last riddle before you rest.",
+				"challenges": [
+					{
+						"id": "a5c1",
+						"kind": "text",
+						"title": "Riddle",
+						"prompt": "I have cities but no houses, rivers but no water, and forests but no trees. What am I?",
+						"points": 10,
+						"required": true,
+						"hints": [
+							{
+								"id": "h5",
+								"text": "You might fold me up.",
+								"cost": 2
+							}
+						],
+						"answers": [
+							"map",
+							"a map"
+						]
+					}
+				],
+				"outro": "",
+				"next": {
+					"type": "finish"
+				}
+			}
+		]
+	}
+}

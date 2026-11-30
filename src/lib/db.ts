@@ -1,0 +1,56 @@
+import Dexie, { type Table } from 'dexie';
+import type { HuntEvent, PlayerPackage, RouteSettings } from '../domain/types';
+
+export interface HuntInfo {
+	id: string;
+	name: string;
+	status: 'draft' | 'live' | 'ended';
+	started_at: string | null;
+	ended_at: string | null;
+	settings: Partial<RouteSettings>;
+	results: ResultRow[] | null;
+	version_id: string;
+}
+export interface ResultRow { team_id: string; name: string; rank: number | null; score: number; seconds: number | null }
+export interface Mate { id: string; name: string }
+
+/** Everything a phone needs to play with no signal. */
+export interface Session {
+	teamId: string;
+	playerId: string;
+	playerName: string;
+	joinCode: string;
+	teamName: string;
+	startOffset: number;
+	hunt: HuntInfo;
+	pkg: PlayerPackage | null;
+	mates: Mate[];
+	lastSeq: number;
+	/** Server time minus phone time, ms. */
+	clockOffset: number;
+	lastSync: string | null;
+	messagesSeenAt: string | null;
+	shareLocation: boolean;
+	/** Practice and preview: never leaves the device. */
+	local?: boolean;
+}
+export interface LocalEvent extends HuntEvent { state: 'queued' | 'synced' | 'rejected'; error?: string }
+export interface LocalPhoto { id: string; teamId: string; path: string; blob: Blob; state: 'queued' | 'uploaded' | 'failed'; error?: string }
+export interface Message { id: string; hunt_id: string; team_id: string | null; body: string; created_at: string; forTeam: string }
+
+class HuntDb extends Dexie {
+	sessions!: Table<Session, string>;
+	events!: Table<LocalEvent, string>;
+	photos!: Table<LocalPhoto, string>;
+	messages!: Table<Message, [string, string]>;
+	constructor() {
+		super('scavenger-hunt');
+		this.version(1).stores({
+			sessions: 'teamId',
+			events: 'id, team_id, [team_id+state]',
+			photos: 'id, teamId, [teamId+state]',
+			messages: '[forTeam+id], forTeam',
+		});
+	}
+}
+export const db = new HuntDb();

@@ -1,0 +1,40 @@
+project_id = "scavenger-hunt"
+
+[api]
+enabled = true
+port = 55321
+schemas = ["public", "graphql_public"]
+max_rows = 1000
+
+[db]
+port = 55322
+shadow_port = 55320
+major_version = 17
+
+[studio]
+enabled = true
+port = 55323
+
+[local_smtp]
+enabled = true
+port = 55324
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:4173"]
+enable_signup = true
+# Players join without an account
+enable_anonymous_sign_ins = true
+minimum_password_length = 10
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[auth.rate_limit]
+# Everyone at an event often shares one Wi-Fi address
+anonymous_users = 500
+
+[analytics]
+enabled = false

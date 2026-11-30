@@ -1,19 +1,26 @@
 [build]
 command = "npm run build"
-publish = ".next"
+publish = "dist"
 
-[[plugins]]
-package = "@netlify/plugin-nextjs"
+[build.environment]
+NODE_VERSION = "24"
 
-[[headers]]
-for = "/manifest.webmanifest"
-[headers.values]
-Content-Type = "application/manifest+json"
+[template.environment]
+VITE_SUPABASE_URL = "Your Supabase project URL"
+VITE_SUPABASE_KEY = "Your Supabase publishable (anon) key"
+VITE_APP_NAME = "Name shown when installed (optional)"
+
+[[redirects]]
+from = "/*"
+to = "/index.html"
+status = 200
 
 [[headers]]
 for = "/assets/*"
 [headers.values]
-cache-control = '''
-    max-age=31536000,
-    immutable
-    '''
+cache-control = "public, max-age=31536000, immutable"
+
+[[headers]]
+for = "/sw.js"
+[headers.values]
+cache-control = "no-cache"

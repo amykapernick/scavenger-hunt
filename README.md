@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Scavenger Hunt
 
-## Getting Started
+An installable app for running scavenger hunts, built to keep working with no signal. Teams join with a code, solve clues and challenges at each stop, and their phones sync when they can. Organisers build routes and run hunts in the browser.
 
-First, run the development server:
+- **Route**: a reusable set of stops, challenges and settings, e.g. *Around Perth*.
+- **Hunt**: one playing of a route, e.g. *Around Perth, Nov 2026*. Teams, players, progress and results belong to the hunt, so one route can be used for many.
+- **Version**: publishing a route takes a snapshot. A hunt keeps its version, so later edits never change past hunts.
 
-```bash
+## Set up your own
+
+You need free [Supabase](https://supabase.com) and [Netlify](https://netlify.com) accounts.
+
+1. **Copy the repo**: fork it on GitHub, then clone your fork and run `npm install`.
+2. **Database**: create a Supabase project, then:
+   ```sh
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npm run db:push
+   ```
+3. **Supabase settings** (Authentication):
+   - Sign In / Providers: turn on **Allow anonymous sign-ins** (how players join).
+   - URL Configuration: set the Site URL to your site's address.
+   - Rate Limits: raise **anonymous sign-ins**. Everyone on one Wi-Fi network counts together, and the default is 30 an hour.
+4. **Site**: create a Netlify site from your fork with these variables, then deploy:
+
+   | Variable | Value |
+   | --- | --- |
+   | `VITE_SUPABASE_URL` | Your project URL |
+   | `VITE_SUPABASE_KEY` | Your publishable (anon) key. Never the secret one. |
+   | `VITE_APP_NAME` | Name on the home screen (optional) |
+
+5. **Claim it straight away**: open `/admin` and create an account. The first account becomes the owner. Invite others under People.
+
+Supabase pauses free projects after about a week without use, so check it's awake before an event.
+
+## Run a hunt
+
+1. Edit a route, **Preview** it, then **Publish**.
+2. Create a **hunt** from it, add teams, and print the team and stop QR codes.
+3. Ask everyone to join and add the app to their home screen. **Open the hunt while they still have signal**, as that's when phones download it.
+4. Watch progress, review photos, send messages and help stuck teams.
+5. End the hunt, wait for phones to finish syncing, then publish the results.
+
+## Share routes
+
+- **Share link**: copies the route as it is now to a public address. Paste it under Routes › Add a route on any install.
+- **File**: the same thing as a download.
+- **Template**: put a route file in `templates/` and it ships with every deploy. Add `"autoInstall": true` at the top level to add it to new installs automatically.
+
+All three include images **and answers**, so only share with people who won't be playing. `/private` is ignored by git and is a good place for your own files.
+
+## How it works
+
+Vite, React and TypeScript, with Dexie (IndexedDB) on the phone and Supabase behind it.
+
+| Folder | What's there |
+| --- | --- |
+| `src/domain` | The rules: route format, ciphers, answer checking, scoring. No UI or network. |
+| `src/lib` | Local database, sync, Supabase |
+| `src/player`, `src/admin` | The two halves of the app |
+| `supabase/migrations` | Tables, permissions and storage |
+
+Everything a team does is an event that's only ever added. Phones save events locally first, then exchange them, and each works out progress from the same list. If teammates do the same thing offline, the earliest counts, including branch choices. Work on a branch the team didn't end up taking doesn't score.
+
+Answers must be checkable offline, so they're on players' phones as salted hashes (numbers are only lightly hidden). Route text is on the phone too. That stops peeking, not a determined cheat.
+
+## Development
+
+Needs Docker.
+
+```sh
+npm install
+npm run db:start          # prints the local URL and publishable key
+cp .env.example .env.local # paste the key in
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm test                  # rules, plus database permissions if it's running
+npm run db:reset && npm run test:e2e   # wipes the LOCAL database
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.

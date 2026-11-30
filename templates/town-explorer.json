@@ -1,0 +1,168 @@
+{
+	"format": "scavenger-hunt-route",
+	"formatVersion": 1,
+	"autoInstall": true,
+	"route": {
+		"name": "Town explorer (starter)",
+		"description": "A skeleton for a walk around town with rotated starts, so teams don’t follow each other. Swap in your own places and answers.",
+		"theme": {
+			"primary": "#1f4e79",
+			"accent": "#ff7a59",
+			"background": "#f3f6fa",
+			"emoji": "🏙️"
+		},
+		"settings": {
+			"flow": "rotated",
+			"pinLastStop": true,
+			"scoring": "points",
+			"wrongPenalty": 1,
+			"hintPenaltySec": 120,
+			"skipPenaltySec": 600,
+			"allowSkip": true,
+			"timeLimitMin": null,
+			"askLocation": false
+		},
+		"finishMessage": "That’s everything. Head inside for drinks!",
+		"stops": [
+			{
+				"id": "b1",
+				"title": "Town hall",
+				"clue": "Find the building where the decisions are made.",
+				"gate": null,
+				"location": {
+					"name": "Town hall"
+				},
+				"body": "Replace this with a story or instructions for the stop.",
+				"challenges": [
+					{
+						"id": "b1c1",
+						"kind": "number",
+						"title": "Foundation stone",
+						"prompt": "What year is on the foundation stone?",
+						"points": 10,
+						"required": true,
+						"hints": [],
+						"answer": 1900,
+						"tolerance": 0
+					},
+					{
+						"id": "b1c2",
+						"kind": "photo",
+						"title": "Clock face",
+						"prompt": "Photograph your team copying the hands of the clock.",
+						"points": 10,
+						"required": true,
+						"hints": []
+					}
+				],
+				"outro": "",
+				"next": {
+					"type": "next"
+				}
+			},
+			{
+				"id": "b2",
+				"title": "The bakery",
+				"clue": "Follow your nose.",
+				"gate": {
+					"id": "b2g",
+					"kind": "cipher",
+					"title": "Recipe card",
+					"prompt": "Decode the recipe card to learn where to go.",
+					"points": 10,
+					"required": true,
+					"hints": [],
+					"cipher": "a1z26",
+					"key": "",
+					"message": "Bakery",
+					"answers": []
+				},
+				"location": {
+					"name": "The bakery"
+				},
+				"body": "Replace this with a story or instructions for the stop.",
+				"challenges": [
+					{
+						"id": "b2c1",
+						"kind": "qr",
+						"title": "Counter code",
+						"prompt": "Find the QR code by the counter.",
+						"points": 10,
+						"required": true,
+						"hints": [],
+						"code": "REPLACE-BAKERY"
+					}
+				],
+				"outro": "",
+				"next": {
+					"type": "next"
+				}
+			},
+			{
+				"id": "b3",
+				"title": "The park",
+				"clue": "Somewhere green.",
+				"gate": null,
+				"location": {
+					"name": "The park"
+				},
+				"body": "Replace this with a story or instructions for the stop.",
+				"challenges": [
+					{
+						"id": "b3c1",
+						"kind": "choice",
+						"title": "Statue",
+						"prompt": "What is the statue holding?",
+						"points": 10,
+						"required": true,
+						"hints": [],
+						"options": [
+							{
+								"id": "x",
+								"label": "A book"
+							},
+							{
+								"id": "y",
+								"label": "A sword"
+							},
+							{
+								"id": "z",
+								"label": "A bird"
+							}
+						],
+						"correct": "x"
+					}
+				],
+				"outro": "",
+				"next": {
+					"type": "next"
+				}
+			},
+			{
+				"id": "b4",
+				"title": "The finish",
+				"clue": "Everyone ends up here.",
+				"gate": null,
+				"location": {
+					"name": "The finish"
+				},
+				"body": "Replace this with a story or instructions for the stop.",
+				"challenges": [
+					{
+						"id": "b4c1",
+						"kind": "photo",
+						"title": "Celebration",
+						"prompt": "One last team photo.",
+						"points": 10,
+						"required": true,
+						"hints": []
+					}
+				],
+				"outro": "",
+				"next": {
+					"type": "next"
+				}
+			}
+		]
+	}
+}

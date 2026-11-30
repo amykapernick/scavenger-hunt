@@ -1,0 +1,171 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+const SHOTS = process.env.SHOTS;
+const shot = async (p: Page, name: string) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const watch = (p: Page, errors: string[]) => p.on('pageerror', (e) => errors.push(e.message));
+
+const phone = async (browser: Browser, code: string, name: string, errors: string[]) => {
+	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	const p = await ctx.newPage();
+	watch(p, errors);
+	await p.goto(`/join/${code}`);
+	await p.evaluate(() => navigator.serviceWorker.ready);
+	await p.getByLabel('Your name').fill(name);
+	await p.getByRole('button', { name: 'Join team' }).click();
+	return { ctx, p };
+};
+const answer = async (p: Page, title: string, value: string) => {
+	await p.getByLabel(`Answer for ${title}`).fill(value);
+	await p.locator('article', { hasText: title }).getByRole('button', { name: 'Check' }).click();
+};
+
+test('organise, play offline on two phones, and finish', async ({ browser }) => {
+	const errors: string[] = [];
+	const org = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
+	watch(org, errors);
+	org.on('dialog', (d) => void d.accept());
+
+	// Fresh install: first account owns it and gets the templates
+	await org.goto('/admin');
+	await org.getByRole('button', { name: 'Create an account instead' }).click();
+	await org.getByLabel('Email').fill('owner@example.com');
+	await org.getByLabel('Password').fill('local-test-password');
+	await org.getByRole('button', { name: 'Create account' }).click();
+	await org.getByRole('link', { name: 'Routes' }).click();
+	await expect(org.getByRole('link', { name: 'Try it anywhere' })).toHaveCount(1);
+	await expect(org.getByRole('link', { name: 'Town explorer (starter)' })).toHaveCount(1);
+	await shot(org, 'routes');
+
+	// Edit, autosave, publish
+	await org.getByRole('link', { name: 'Try it anywhere' }).click();
+	await org.getByText('Details and theme').click();
+	await org.getByLabel('Introduction').fill('Edited introduction');
+	await expect(org.getByText('✓ Saved')).toBeVisible();
+	await org.reload();
+	await org.getByText('Details and theme').click();
+	await expect(org.getByLabel('Introduction')).toHaveValue('Edited introduction');
+	await org.getByText('2. The crossroads').click();
+	await shot(org, 'editor');
+	await org.getByRole('button', { name: 'Publish' }).click();
+	await expect(org.getByText('Version 1 ·')).toBeVisible();
+
+	// Share link copies a route into (this) install
+	await org.getByRole('button', { name: 'Share link' }).click();
+	const link = await org.getByLabel('Share link').inputValue();
+	await org.getByRole('link', { name: '← Routes' }).click();
+	await org.getByRole('button', { name: 'Add a route' }).click();
+	await org.getByLabel('Share link').fill(link);
+	await org.getByRole('button', { name: 'Import', exact: true }).click();
+	await expect(org).toHaveURL(/routes\/[0-9a-f-]{36}/);
+	await expect(org.getByRole('heading', { name: 'Try it anywhere' })).toBeVisible();
+
+	// A hunt: one instance of the route
+	await org.getByRole('link', { name: 'Hunts', exact: true }).click();
+	await org.getByRole('button', { name: 'New hunt' }).click();
+	const route = org.getByLabel('Route', { exact: true });
+	await expect(route.locator('option')).toHaveCount(4);
+	const ids = await route.locator('option', { hasText: 'Try it anywhere' }).evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
+	for (const id of ids) { await route.selectOption(id); await org.waitForTimeout(400); if (!(await org.getByText('published yet').isVisible())) break; }
+	await org.getByLabel('Hunt name').fill('Around Perth, Nov 2026');
+	await org.getByLabel('Starts').fill('2026-11-30');
+	await org.getByLabel('Ends').fill('2026-12-01');
+	await org.getByRole('button', { name: 'Create hunt' }).click();
+	await org.getByRole('tab', { name: 'Teams' }).click();
+	await org.getByLabel('New team').fill('Quokkas');
+	await org.getByRole('button', { name: 'Add team' }).click();
+	const code = (await org.locator('li code').first().textContent())!;
+
+	// Join before it opens, then get it live
+	const a = await phone(browser, code, 'Ann', errors);
+	await expect(a.p.getByText('hasn’t opened yet')).toBeVisible();
+	const b = await phone(browser, code, 'Bob', errors);
+	await org.getByRole('button', { name: 'Open the hunt' }).click();
+	await expect(a.p.getByRole('button', { name: 'Start the hunt' })).toBeVisible({ timeout: 40_000 });
+	await expect(b.p.getByRole('button', { name: 'Start the hunt' })).toBeVisible({ timeout: 40_000 });
+	await a.p.getByRole('button', { name: 'Start the hunt' }).click();
+	await expect(b.p.getByRole('heading', { name: 'Base camp' })).toBeVisible({ timeout: 10_000 });
+	await shot(a.p, 'stop');
+
+	// Ann goes offline, even restarts the app, and keeps playing
+	await a.ctx.setOffline(true);
+	await a.p.reload();
+	await expect(a.p.getByRole('heading', { name: 'Base camp' })).toBeVisible();
+	await answer(a.p, 'Count the crew', '12');
+	await expect(a.p.getByText('Not quite')).toBeVisible();
+	await answer(a.p, 'Count the crew', '17');
+	await a.p.locator('input[type=file]').setInputFiles({ name: 'team.png', mimeType: 'image/png', buffer: PNG });
+	await expect(a.p.getByText('Photo added')).toBeVisible();
+	await a.p.getByRole('button', { name: 'Continue to the next clue' }).click();
+	await expect(a.p.getByText('Iroorz wkh ulyhu')).toBeVisible();
+	await shot(a.p, 'clue-offline');
+	await answer(a.p, 'Signpost message', 'follow the RIVER!');
+	await a.p.getByRole('button', { name: 'Up the hill' }).click();
+	await a.p.getByRole('button', { name: 'Continue to the next clue' }).click();
+	await expect(a.p.getByRole('heading', { name: 'The hilltop' })).toBeVisible();
+
+	// Bob, still online, independently reaches the fork later and picks the other way
+	await answer(b.p, 'Count the crew', '17');
+	await b.p.getByRole('button', { name: 'Continue to the next clue' }).click();
+	await answer(b.p, 'Signpost message', 'follow the river');
+	await b.p.getByRole('button', { name: 'Into the forest' }).click();
+	await b.p.getByRole('button', { name: 'Continue to the next clue' }).click();
+	await expect(b.p.getByRole('heading', { name: 'The forest' })).toBeVisible();
+
+	// Ann reconnects: earliest choice wins on both phones
+	await a.ctx.setOffline(false);
+	await expect(a.p.getByText('✓ Up to date')).toBeVisible({ timeout: 20_000 });
+	await expect(b.p.getByRole('heading', { name: 'The hilltop' })).toBeVisible({ timeout: 40_000 });
+
+	// Organiser sees it, reviews the photo, messages, helps
+	await org.getByRole('tab', { name: 'Progress' }).click();
+	await expect(org.getByRole('cell', { name: /The hilltop/ })).toBeVisible({ timeout: 50_000 });
+	await org.getByRole('tab', { name: /Photos/ }).click();
+	await expect(org.getByRole('img', { name: 'Submitted photo' })).toBeVisible();
+	await org.getByLabel('Points').fill('8');
+	await org.getByRole('button', { name: 'Approve' }).click();
+	await expect(org.getByText('No photos to review')).toBeVisible();
+	await org.getByRole('tab', { name: 'Messages' }).click();
+	await org.getByLabel('Message every team').fill('Back by 5pm!');
+	await org.getByRole('button', { name: 'Send to everyone' }).click();
+	await expect(b.p.getByText('Back by 5pm!')).toBeVisible({ timeout: 40_000 });
+	await shot(b.p, 'message');
+	await b.p.getByRole('button', { name: 'Got it' }).click();
+	await org.getByRole('tab', { name: 'Progress' }).click();
+	await org.getByRole('button', { name: 'Help Quokkas' }).click();
+	await org.getByRole('button', { name: 'Mark done' }).click();
+	await expect(b.p.getByRole('button', { name: 'Continue to the next clue' })).toBeVisible({ timeout: 40_000 });
+	await org.getByRole('button', { name: 'Close' }).click();
+
+	// Finish
+	await b.p.getByRole('button', { name: 'Continue to the next clue' }).click();
+	await answer(b.p, 'Riddle', 'A map');
+	await b.p.getByRole('button', { name: 'Finish the hunt' }).click();
+	await expect(b.p.getByRole('heading', { name: 'Finished!' })).toBeVisible();
+	// 10 count - 1 wrong + 8 photo + 15 gate + 15 plaque + 10 riddle
+	await expect(b.p.locator('.celebrate').getByText('57 points')).toBeVisible({ timeout: 40_000 });
+	await shot(b.p, 'finished');
+	await expect(org.getByRole('cell', { name: '57' })).toBeVisible({ timeout: 50_000 });
+	await shot(org, 'progress');
+	await org.getByRole('button', { name: 'End the hunt' }).click();
+	await org.getByRole('button', { name: 'Publish results' }).click();
+	await expect(b.p.getByRole('heading', { name: 'Results' })).toBeVisible({ timeout: 40_000 });
+
+	// Duplicate: same route, clean slate
+	await org.getByRole('link', { name: '← Hunts' }).click();
+	await org.getByRole('button', { name: 'Duplicate' }).click();
+	await org.getByRole('button', { name: 'With the same team names' }).click();
+	await expect(org.getByRole('cell', { name: 'Not started' })).toBeVisible();
+	await org.getByRole('tab', { name: 'Print' }).click();
+	await expect(org.getByRole('img', { name: 'QR code for Quokkas' })).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test('practice hunt works and phones don’t scroll sideways', async ({ page }) => {
+	await page.goto('/');
+	await shot(page, 'home');
+	await page.getByRole('button', { name: 'Play the practice hunt' }).click();
+	await page.getByRole('button', { name: 'Start the hunt' }).click();
+	await expect(page.getByRole('heading', { name: 'Base camp' })).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

@@ -370,3 +370,39 @@ describe('places settled per hunt', () => {
 		expect([optional(false), optional(true)]).toEqual([1, 0]);
 	});
 });
+
+describe('points and leaving things out', () => {
+	const make = async () => {
+		const r = parseRouteFile(town);
+		r.stops[0].points = [{ id: 'p1', name: 'Lookout', lat: -31.96, lng: 115.84 }, { id: 'p2', name: 'Memorial' }];
+		r.stops[0].challenges[0].pointId = 'p1';
+		return r;
+	};
+	it('lets a hunt leave out any stop', async () => {
+		const pkg = await compileRoute(await make());
+		expect(applyPlaces(pkg, { area: null, places: { b3: 'leave-out' } }).stops.map((s) => s.id)).toEqual(['b1', 'b2', 'b4']);
+		expect(applyPlaces(pkg, null).stops).toHaveLength(4);
+	});
+	it('takes a point’s challenges with it, and leaves the rest', async () => {
+		const pkg = await compileRoute(await make());
+		const s = applyPlaces(pkg, { area: null, places: { p1: 'leave-out' } }).stops[0];
+		expect(s.points.map((p) => p.id)).toEqual(['p2']);
+		expect(s.challenges.map((c) => c.id)).toEqual(['b1c2']);
+	});
+	it('still finishes with stops left out', async () => {
+		const pkg = applyPlaces(await compileRoute(await make()), { area: null, places: { b1: 'leave-out', b4: 'leave-out' } });
+		const s = computeTeam(pkg, { ...pkg.settings, flow: 'fixed' }, ctx, [ev('start', 0), ...['b2', 'b3'].map((x) => ev('org_skip_stop', 1, { stop: x }))]);
+		expect(s.finishedAt).not.toBeNull();
+	});
+	it('keeps points linked when shared and cloned', async () => {
+		const r = await make();
+		const shared = parseRouteFile(JSON.parse(JSON.stringify(toRouteFile(r))));
+		expect(shared.stops[0].challenges[0].pointId).toBe('p1');
+		const c = cloneRoute(r);
+		expect(c.stops[0].points[0].id).not.toBe('p1');
+		expect(c.stops[0].challenges[0].pointId).toBe(c.stops[0].points[0].id);
+	});
+	it('uses a point for distance when the stop has no pin', () => {
+		expect(totalKm([{ location: {}, points: [{}, { lat: -32, lng: 115.8 }] }, { location: { lat: -32, lng: 115.9 } }])).toBeGreaterThan(5);
+	});
+});

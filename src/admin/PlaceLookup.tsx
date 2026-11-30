@@ -23,7 +23,7 @@ export const findPlaces = async (q: string, near?: { lat: number; lng: number } 
 	return (await res.json() as Hit[]).map((h) => ({ place: toPlace(h), label: h.display_name }));
 };
 
-export default function PlaceLookup({ query, near, onPick }: { query: string; near?: { lat: number; lng: number } | null; onPick: (p: Place) => void }) {
+export default function PlaceLookup({ query, near, onPick, label = 'Find the place' }: { label?: string; query: string; near?: { lat: number; lng: number } | null; onPick: (p: Place) => void }) {
 	const [text, setText] = useState('');
 	const [hits, setHits] = useState<Awaited<ReturnType<typeof findPlaces>> | null>(null);
 	const { busy, error, run } = useAction();
@@ -32,7 +32,7 @@ export default function PlaceLookup({ query, near, onPick }: { query: string; ne
 	return (
 		<div className="lookup">
 			<div className="answer">
-				<Text label="Find the place" value={text} onChange={setText} placeholder={query || 'Name or address'} />
+				<Text label={label} value={text} onChange={setText} placeholder={query || 'Name or address'} />
 				<Button tone="plain" disabled={busy || !q} onClick={() => run(async () => setHits(await findPlaces(q, near)))}>{busy ? 'Searching…' : 'Search'}</Button>
 				<Button tone="plain" disabled={busy} onClick={() => run(async () => {
 					const pos = await new Promise<GeolocationPosition>((ok, no) => navigator.geolocation.getCurrentPosition(ok, () => no(new Error('Couldn’t get your location. Check it’s allowed for this site.')), { enableHighAccuracy: true, timeout: 15_000 }));

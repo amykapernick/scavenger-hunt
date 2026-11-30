@@ -14,7 +14,7 @@ export interface VersionRow { id: string; route_id: string; version: number; cre
 export interface HuntRow extends HuntInfo { route_id: string; signup_code: string | null; archived_at: string | null; created_at: string }
 export interface TeamRow { id: string; hunt_id: string; name: string; join_code: string; start_offset: number; plan: Plan | null }
 export interface PlayerRow { id: string; team_id: string; name: string; last_seen: string }
-export interface LocationRow { id: string; name: string; address: string; notes: string; lat: number | null; lng: number | null; tags: string[]; region: string; duration_min: number | null; choose: boolean; options: StopLocation[] }
+export interface LocationRow { id: string; name: string; address: string; notes: string; lat: number | null; lng: number | null; tags: string[]; region: string; duration_min: number | null; choose: boolean; options: StopLocation[]; points: StopLocation[] }
 
 // Routes
 export const listRoutes = async () => ok(await api.from('routes').select('id,name,archived_at,created_at,updated_at').order('updated_at', { ascending: false })) as Omit<RouteRow, 'draft'>[];
@@ -83,13 +83,16 @@ export const deleteLocation = async (id: string) => { ok(await api.from('locatio
 export const importLocations = async (data: unknown) => {
 	if (!Array.isArray(data)) throw new Error('Expected a list of locations');
 	const text = (v: unknown) => typeof v === 'string' ? v : '';
-	const have = new Set((await listLocations()).map((l) => l.name.trim().toLowerCase()));
+	// A name can be there more than once on purpose. Only skip as many as are already saved.
+	const have = new Map<string, number>();
+	for (const l of await listLocations()) { const k = l.name.trim().toLowerCase(); have.set(k, (have.get(k) ?? 0) + 1); }
 	const rows: Omit<LocationRow, 'id'>[] = [];
 	for (const x of data as Record<string, unknown>[]) {
 		const name = text(x?.name).trim();
-		if (!name || have.has(name.toLowerCase())) continue;
-		have.add(name.toLowerCase());
-		rows.push({ name, address: text(x.address), notes: text(x.notes), lat: typeof x.lat === 'number' ? x.lat : null, lng: typeof x.lng === 'number' ? x.lng : null, tags: Array.isArray(x.tags) ? x.tags.filter((t): t is string => typeof t === 'string') : [], region: text(x.region), duration_min: typeof x.duration_min === 'number' ? Math.round(x.duration_min) : null, choose: x.choose === true, options: Array.isArray(x.options) ? x.options.map(readPlace) : [] });
+		if (!name) continue;
+		const saved = have.get(name.toLowerCase()) ?? 0;
+		if (saved > 0) { have.set(name.toLowerCase(), saved - 1); continue; }
+		rows.push({ name, address: text(x.address), notes: text(x.notes), lat: typeof x.lat === 'number' ? x.lat : null, lng: typeof x.lng === 'number' ? x.lng : null, tags: Array.isArray(x.tags) ? x.tags.filter((t): t is string => typeof t === 'string') : [], region: text(x.region), duration_min: typeof x.duration_min === 'number' ? Math.round(x.duration_min) : null, choose: x.choose === true, options: Array.isArray(x.options) ? x.options.map(readPlace) : [], points: Array.isArray(x.points) ? x.points.map((p) => ({ ...readPlace(p), id: uid() })) : [] });
 	}
 	if (rows.length) ok(await api.from('locations').insert(rows));
 	return rows.length;

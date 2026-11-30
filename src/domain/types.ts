@@ -47,6 +47,8 @@ interface ChallengeBase {
 	points: number;
 	required: boolean;
 	hints: Hint[];
+	/** Which of the stop's points it's at. */
+	pointId?: string;
 }
 export type Challenge = ChallengeBase & (
 	| { kind: 'text'; answers: string[] }
@@ -67,6 +69,7 @@ export type NextRule =
 	| { type: 'finish' };
 
 export interface StopLocation {
+	id?: string;
 	name: string;
 	address?: string;
 	lat?: number | null;
@@ -85,6 +88,8 @@ export interface Stop {
 	/** An idea or one of several places: each hunt settles where. */
 	choose: boolean;
 	options: StopLocation[];
+	/** Several points within the stop, all part of it. */
+	points: StopLocation[];
 	/** Story / instructions once revealed. */
 	body: string;
 	image?: string;
@@ -134,6 +139,7 @@ export interface PlayerChallenge {
 	points: number;
 	required: boolean;
 	hints: Hint[];
+	pointId?: string;
 	options?: Option[];
 	cipherText?: string;
 	check: Check;
@@ -147,6 +153,7 @@ export interface PlayerPackage extends Omit<RouteContent, 'stops'> { stops: Play
 export interface HuntPlaces {
 	/** Automatic choices pick the option nearest this. */
 	area: { name: string; lat: number; lng: number } | null;
+	/** By stop id, or by point id for points left out. */
 	places: Record<string, StopLocation | 'leave-out'>;
 }
 export interface PlanStop { id: string; optional?: boolean; flags?: string[] }

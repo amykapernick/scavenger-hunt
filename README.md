@@ -67,7 +67,11 @@ A route or hunt can build each team's stops from what its players choose (Settin
 
 Branching routes can't be matched.
 
-**Ideas, and places with several branches:** a location or stop can be just an idea ("an escape room") or list several places it could be. Each hunt settles where on its Places tab: automatically, nearest the area you set or your other stops, or by hand. You can also leave one out of a hunt, except on branching routes. Opening a hunt fixes the choices.
+**Ideas, and places with several branches:** a location or stop can be just an idea ("an escape room") or list several places it could be. Each hunt settles where on its Places tab: automatically, nearest the area you set or your other stops, or by hand. Opening a hunt fixes the choices.
+
+**Several points in one place:** a park might have a lookout, a memorial and a fountain. Add them as points, and set challenges at each. *Add from your locations* can also add just one point, or just one of several places, as a stop of its own.
+
+**Leaving things out:** on the Places tab, untick any stop or point this hunt shouldn't use (except on branching routes). The route and other hunts aren't affected.
 
 **Finding places:** search by name or address when editing a location or stop, or use **I'm there now** on your phone. Searches go to OpenStreetMap's free service, so whatever is typed is sent to them. *Add from your locations* turns several saved places into stops at once.
 

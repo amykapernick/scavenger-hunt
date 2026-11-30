@@ -10,7 +10,8 @@ export const centreOf = (stops: PlayerStop[], h: HuntPlaces): Point | null => {
 	if (h.area) return h.area;
 	const points = stops.flatMap((s) => {
 		const pick = h.places[s.id];
-		const p = s.choose ? (pick && pick !== 'leave-out' ? at(pick) : null) : pointOf(s);
+		if (pick === 'leave-out') return [];
+		const p = s.choose ? (pick ? at(pick) : null) : pointOf(s);
 		return p ? [p] : [];
 	});
 	return points.length ? { lat: middle(points.map((p) => p.lat)), lng: middle(points.map((p) => p.lng)) } : null;
@@ -43,12 +44,21 @@ export const freeze = (stops: PlayerStop[], h: HuntPlaces): HuntPlaces => ({
 
 /** The route as this hunt plays it: places filled in, and left-out or unsettled stops gone. */
 export const applyPlaces = (pkg: PlayerPackage, h: HuntPlaces | null | undefined): PlayerPackage => {
-	if (!pkg.stops.some((s) => s.choose)) return pkg;
-	const by = new Map(settle(pkg.stops, h ?? noPlaces()).map((x) => [x.stop.id, x]));
+	const places = h ?? noPlaces();
+	const out = (id?: string) => !!id && places.places[id] === 'leave-out';
+	const by = new Map(settle(pkg.stops, places).map((x) => [x.stop.id, x]));
 	const stops = pkg.stops.flatMap((s) => {
+		if (out(s.id)) return [];
 		const x = by.get(s.id);
-		if (!x) return [s];
-		return x.place ? [{ ...s, location: x.place }] : [];
+		if (x && !x.place) return [];
+		const gone = new Set((s.points ?? []).filter((p) => out(p.id)).map((p) => p.id));
+		return [{
+			...s,
+			...(x?.place && { location: x.place }),
+			points: (s.points ?? []).filter((p) => !gone.has(p.id)),
+			// Challenges at a left-out point go with it
+			challenges: s.challenges.filter((c) => !c.pointId || !gone.has(c.pointId)),
+		}];
 	});
 	return { ...pkg, stops };
 };

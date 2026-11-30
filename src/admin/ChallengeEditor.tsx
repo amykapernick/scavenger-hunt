@@ -13,7 +13,7 @@ const Answers = ({ label, help, value, onChange }: { label: string; help: string
 export default function ChallengeEditor({ value: c, onChange, gate }: { value: Challenge; onChange: (c: Challenge) => void; gate?: boolean }) {
 	const set = (patch: Record<string, unknown>) => onChange({ ...c, ...patch } as Challenge);
 	// Keep the shared fields (and id) when switching type.
-	const setKind = (kind: ChallengeKind) => { const { id: _i, title: _t, prompt: _p, points: _o, required: _r, hints: _h, ...rest } = newChallenge(kind); onChange({ id: c.id, title: c.title, prompt: c.prompt, image: c.image, points: c.points, required: c.required, hints: c.hints, ...rest } as Challenge); };
+	const setKind = (kind: ChallengeKind) => { const { id: _i, title: _t, prompt: _p, points: _o, required: _r, hints: _h, pointId: _w, ...rest } = newChallenge(kind); onChange({ id: c.id, title: c.title, prompt: c.prompt, image: c.image, points: c.points, required: c.required, hints: c.hints, pointId: c.pointId, ...rest } as Challenge); };
 	return (
 		<div className="stack">
 			<div className="grid">

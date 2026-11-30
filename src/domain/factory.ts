@@ -28,7 +28,7 @@ export const newChallenge = (kind: ChallengeKind = 'text'): Challenge => {
 };
 
 export const newStop = (): Stop => ({
-	id: uid(), title: '', clue: '', gate: null, location: { name: '' }, choose: false, options: [], body: '', challenges: [], outro: '', next: { type: 'next' }, durationMin: null, mustDo: false, interests: [], needs: [],
+	id: uid(), title: '', clue: '', gate: null, location: { name: '' }, choose: false, options: [], points: [], body: '', challenges: [], outro: '', next: { type: 'next' }, durationMin: null, mustDo: false, interests: [], needs: [],
 });
 
 export const newRoute = (name = 'New route'): RouteContent => ({
@@ -43,11 +43,12 @@ export const cloneRoute = (r: RouteContent, name?: string, newCodes = false): Ro
 	const swap = (id: string) => { if (!map.has(id)) map.set(id, uid()); return map.get(id)!; };
 	const challenge = (c: Challenge) => {
 		c.id = swap(c.id);
+		if (c.pointId) c.pointId = swap(c.pointId);
 		c.hints.forEach((h) => { h.id = uid(); });
 		if (c.kind === 'choice') { c.options.forEach((o) => { o.id = swap(o.id); }); if (c.correct) c.correct = swap(c.correct); }
 		if (c.kind === 'qr' && newCodes) c.code = randomCode(10);
 	};
-	for (const s of copy.stops) { s.id = swap(s.id); if (s.gate) challenge(s.gate); s.challenges.forEach(challenge); }
+	for (const s of copy.stops) { s.id = swap(s.id); for (const p of s.points ?? []) p.id = p.id ? swap(p.id) : uid(); if (s.gate) challenge(s.gate); s.challenges.forEach(challenge); }
 	for (const s of copy.stops) {
 		const n = s.next;
 		if (n.type === 'goto') n.stopId = swap(n.stopId);
@@ -68,13 +69,14 @@ const texts = (v: unknown) => [...new Set(arr(v).filter((x): x is string => type
 const colour = (v: unknown, d: string) => /^#[0-9a-f]{6}$/i.test(str(v)) ? str(v) : d;
 const image = (v: unknown) => /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/]|data:image\/(png|jpeg|webp|gif);base64,)/.test(str(v)) ? str(v) : undefined;
 
-export const readPlace = (l: any): StopLocation => ({ name: str(l?.name), address: str(l?.address) || undefined, lat: typeof l?.lat === 'number' ? l.lat : null, lng: typeof l?.lng === 'number' ? l.lng : null });
+export const readPlace = (l: any): StopLocation => ({ ...(typeof l?.id === 'string' && l.id && { id: l.id }), name: str(l?.name), address: str(l?.address) || undefined, lat: typeof l?.lat === 'number' ? l.lat : null, lng: typeof l?.lng === 'number' ? l.lng : null });
 
 const readChallenge = (c: any): Challenge => {
 	if (!['text', 'number', 'choice', 'qr', 'photo', 'cipher'].includes(c?.kind)) throw new Error(`Unknown challenge type “${String(c?.kind)}”`);
 	const base = {
 		id: str(c.id) || uid(), title: str(c.title), prompt: str(c.prompt), image: image(c.image), points: num(c.points), required: c.required !== false,
 		hints: arr(c.hints).map((h) => ({ id: str(h?.id) || uid(), text: str(h?.text), cost: num(h?.cost) })),
+		...(typeof c.pointId === 'string' && c.pointId && { pointId: c.pointId }),
 	};
 	const strings = (v: unknown) => arr(v).filter((x): x is string => typeof x === 'string');
 	switch (c.kind as ChallengeKind) {
@@ -127,7 +129,7 @@ export const parseRouteFile = (input: unknown): RouteContent => {
 						: { type: 'next' };
 			return {
 				id: str(x?.id) || uid(), title: str(x?.title), clue: str(x?.clue), clueImage: image(x?.clueImage), gate: x?.gate ? readChallenge(x.gate) : null,
-				location: readPlace(x?.location), choose: x?.choose === true, options: arr(x?.options).map(readPlace).slice(0, 30),
+				location: readPlace(x?.location), choose: x?.choose === true, options: arr(x?.options).map(readPlace).slice(0, 30), points: arr(x?.points).map((p) => ({ ...readPlace(p), id: str(p?.id) || uid() })).slice(0, 30),
 				body: str(x?.body), image: image(x?.image), challenges: arr(x?.challenges).map(readChallenge), outro: str(x?.outro), next,
 				durationMin: typeof x?.durationMin === 'number' && x.durationMin > 0 ? x.durationMin : null, mustDo: x?.mustDo === true, interests: texts(x?.interests), needs: texts(x?.needs),
 			};

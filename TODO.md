@@ -8,7 +8,7 @@ What's left to build. Tick things off (`[x]`) or remove them as they land. Once 
 - [ ] Set up SMTP so organisers other than the owner can reset their password (see README)
 - [ ] Try on real iPhones and Android phones: install, QR scanning, camera, saving photos, location sharing, offline
 - [ ] Write the first real route: clues, challenges, addresses, coordinates
-- [ ] Check the few imported places still marked to check, and that they're all still open
+- [ ] Check the imported places are all still open
 - [ ] Tag the rest of the imported places with durations and which needs they suit
 
 ## Interests and needs
@@ -29,6 +29,7 @@ Done:
 - [x] Keep stops close using real distances, and put them in a short order
 - [x] Separate distance limits for walking and driving
 - [x] Ideas and places with several branches, settled for each hunt
+- [x] Several points in one place, and leaving any stop or point out of a hunt
 - [x] Look up addresses when editing locations and stops
 - [x] Players choose their interests and needs when joining
 - [x] Build each team's stops from their choices, with optional flagged stops

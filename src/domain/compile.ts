@@ -14,7 +14,7 @@ const compileCheck = async (c: Challenge): Promise<Check> => {
 };
 
 const compileChallenge = async (c: Challenge): Promise<PlayerChallenge> => ({
-	id: c.id, kind: c.kind, title: c.title, prompt: c.prompt, image: c.image, points: c.points, required: c.required, hints: c.hints,
+	id: c.id, kind: c.kind, title: c.title, prompt: c.prompt, image: c.image, points: c.points, required: c.required, hints: c.hints, pointId: c.pointId,
 	...(c.kind === 'choice' && { options: c.options }),
 	...(c.kind === 'cipher' && { cipherText: encipher(c.cipher, c.message, c.key) }),
 	check: await compileCheck(c),

@@ -154,7 +154,7 @@ export default function HuntPage() {
 	};
 	const results = () => rows.map((r) => ({ team_id: r.entry.id, name: r.entry.name, rank: r.rank, score: r.state.score, seconds: r.state.resultSec, percent: r.state.percent }));
 	const pending = rows.reduce((n, r) => n + [...r.state.challenges.values()].reduce((m, c) => m + c.photos.filter((p) => p.status === 'pending').length, 0), 0);
-	const tabs: [Tab, string][] = [['progress', 'Progress'], ['photos', `Photos${pending ? ` (${pending})` : ''}`], ['messages', 'Messages'], ['teams', 'Teams'], ...(full.stops.some((s) => s.choose) ? [['places', `Places${unsettled.length ? ` (${unsettled.length})` : ''}`] as [Tab, string]] : []), ['print', 'Print'], ['settings', 'Settings']];
+	const tabs: [Tab, string][] = [['progress', 'Progress'], ['photos', `Photos${pending ? ` (${pending})` : ''}`], ['messages', 'Messages'], ['teams', 'Teams'], ['places', `Places${unsettled.length ? ` (${unsettled.length})` : ''}`], ['print', 'Print'], ['settings', 'Settings']];
 	const teams = live.data?.teams ?? [];
 	const personal = personalised(settings);
 	const waitingPlans = personal === 'approve' ? teams.filter((t) => !t.plan).length : 0;
@@ -166,7 +166,7 @@ export default function HuntPage() {
 			<p className="no-print"><Link to="/admin">← Hunts</Link></p>
 			<header className="row no-print"><div><h1>{hunt.name}</h1><p>{[huntDates(hunt), pkg.name, `version ${version}`].filter(Boolean).join(' · ')}</p></div>
 				<span className="actions">
-					{hunt.status === 'draft' && <Button tone="accent" disabled={act.busy || !teams.length || unsettled.length > 0} onClick={() => status('live')}>Open the hunt</Button>}
+					{hunt.status === 'draft' && <Button tone="accent" disabled={act.busy || !teams.length || unsettled.length > 0 || !pkg.stops.length} onClick={() => status('live')}>Open the hunt</Button>}
 					{hunt.status === 'live' && <Button tone="danger" disabled={act.busy} onClick={() => status('ended')}>End the hunt</Button>}
 					{hunt.status === 'ended' && <><Button disabled={act.busy} onClick={() => go(() => api.updateHunt(id, { results: results() }))}>{hunt.results ? 'Update published results' : 'Publish results'}</Button><Button tone="plain" disabled={act.busy} onClick={() => status('live')}>Reopen</Button></>}
 				</span></header>
@@ -208,7 +208,7 @@ export default function HuntPage() {
 				<form className="answer" onSubmit={(e) => { e.preventDefault(); const pool = Math.max(1, pkg.stops.length - (settings.pinLastStop ? 1 : 0)); void go(async () => { await api.addTeam(id, teamName.trim(), teams.length % pool); setTeamName(''); }); }}><Text label="New team" value={teamName} onChange={setTeamName} /><Button type="submit" disabled={!teamName.trim() || act.busy}>Add team</Button></form>
 			</section>}
 			{tab === 'places' && <PlacesTab huntId={id} pkg={full} places={places} opened={hunt.status !== 'draft'} branching={settings.flow === 'branching'} onSaved={base.reload} />}
-			{tab === 'print' && <Print teams={teams} source={source} signup={hunt.signup_code} />}
+			{tab === 'print' && <Print teams={teams} source={{ ...source, stops: source.stops.flatMap((s) => { const kept = pkg.stops.find((x) => x.id === s.id); return kept ? [{ ...s, challenges: s.challenges.filter((c) => kept.challenges.some((k) => k.id === c.id)) }] : []; }) }} signup={hunt.signup_code} />}
 			{tab === 'settings' && <section className="stack">
 				<form className="stack" key={`${hunt.name}${hunt.starts_at}${hunt.ends_at}`} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void go(() => api.updateHunt(id, { name: String(f.get('name')).trim() || hunt.name, starts_at: fromLocal(String(f.get('from'))), ends_at: fromLocal(String(f.get('to'))) })); }}>
 					<label>Hunt name <input name="name" defaultValue={hunt.name} /></label>

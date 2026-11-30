@@ -135,3 +135,5 @@ details > .actions { margin-bottom: .9rem; }
 .picker { max-height: 45dvh; overflow-y: auto; margin: 1rem 0; }
 .picker label.row { justify-content: flex-start; flex-wrap: nowrap; font-weight: 400; min-height: 36px; }
 .picker input { flex: none; min-width: 0; }
+.picker .part { margin-left: 2rem; }
+.points { margin-left: 2rem; }

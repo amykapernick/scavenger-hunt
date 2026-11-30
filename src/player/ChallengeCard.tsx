@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { checkAnswer } from '../domain/answers';
 import type { ChallengeState } from '../domain/engine';
-import type { PlayerChallenge, RouteSettings } from '../domain/types';
+import type { PlayerChallenge, RouteSettings, StopLocation } from '../domain/types';
 import { shrinkImage } from '../lib/assets';
 import type { LocalPhoto, Session } from '../lib/db';
 import { record, recordPhoto } from '../lib/sync';
@@ -13,9 +13,9 @@ const QrScanner = lazy(() => import('./QrScanner'));
 /** QR codes hold a link or the bare code; either way the code is the last part. */
 const codeFrom = (text: string) => { const t = text.trim(); return t.includes('/') ? decodeURIComponent(t.split('/').pop()!) : t; };
 
-interface Props { challenge: PlayerChallenge; state: ChallengeState; stopId: string; session: Session; settings: RouteSettings; locked: boolean; photos: LocalPhoto[] }
+interface Props { point?: StopLocation; challenge: PlayerChallenge; state: ChallengeState; stopId: string; session: Session; settings: RouteSettings; locked: boolean; photos: LocalPhoto[] }
 
-export default function ChallengeCard({ challenge: c, state, stopId, session, settings, locked, photos }: Props) {
+export default function ChallengeCard({ point, challenge: c, state, stopId, session, settings, locked, photos }: Props) {
 	const [value, setValue] = useState('');
 	const [scanning, setScanning] = useState(false);
 	const [wrong, setWrong] = useState(0);
@@ -44,6 +44,7 @@ export default function ChallengeCard({ challenge: c, state, stopId, session, se
 					{points && c.points > 0 && <span className="chip chip-accent">{c.points} pts</span>}
 				</span>
 			</header>
+			{point && <p className="where">📍 {point.name}</p>}
 			<Prose text={c.prompt} />
 			{c.image && <img src={c.image} alt="" crossOrigin="anonymous" />}
 			{c.cipherText && <pre className="cipher" aria-label="Coded message">{c.cipherText}</pre>}

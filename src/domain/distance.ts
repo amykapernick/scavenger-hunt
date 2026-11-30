@@ -1,7 +1,10 @@
 export interface Point { lat: number; lng: number }
-interface Placed { location: { lat?: number | null; lng?: number | null } }
+interface Spot { lat?: number | null; lng?: number | null }
+interface Placed { location: Spot; points?: Spot[] }
 
-export const pointOf = (s: Placed): Point | null => typeof s.location.lat === 'number' && typeof s.location.lng === 'number' ? { lat: s.location.lat, lng: s.location.lng } : null;
+const spot = (s: Spot): Point | null => typeof s.lat === 'number' && typeof s.lng === 'number' ? { lat: s.lat, lng: s.lng } : null;
+/** A stop's own pin, or its first point that has one. */
+export const pointOf = (s: Placed): Point | null => spot(s.location) ?? s.points?.map(spot).find((p) => !!p) ?? null;
 
 /** Straight line, so a little short of the real journey. */
 export const km = (a: Point, b: Point) => {

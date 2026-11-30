@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { computeTeam, type TeamState } from '../domain/engine';
-import type { PlayerPackage, RouteSettings } from '../domain/types';
+import type { PlayerPackage, RouteSettings, StopLocation } from '../domain/types';
 import { db, type Session } from '../lib/db';
 import { record, syncTeam, useSync } from '../lib/sync';
 import { Button, Check, formatTime, Notice, Prose } from '../ui/kit';
@@ -58,10 +58,10 @@ const usePassed = (iso: string | null | undefined, offset: number) => {
 	return { passed: !!iso && left <= 0, left: Math.max(0, left / 1000) };
 };
 
-const Where = ({ loc }: { loc: PlayerPackage['stops'][number]['location'] }) => {
+export const mapUrl = (l: StopLocation) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.lat != null && l.lng != null ? `${l.lat},${l.lng}` : [l.name, l.address].filter(Boolean).join(', '))}`;
+const Where = ({ loc }: { loc: StopLocation }) => {
 	if (!loc.name && !loc.address && loc.lat == null) return null;
-	const q = loc.lat != null && loc.lng != null ? `${loc.lat},${loc.lng}` : [loc.name, loc.address].filter(Boolean).join(', ');
-	return <p className="where">📍 {[loc.name, loc.address].filter(Boolean).join(', ') || 'Location'} · <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`} target="_blank" rel="noreferrer">Open in maps</a></p>;
+	return <p className="where">📍 {[loc.name, loc.address].filter(Boolean).join(', ') || 'Location'} · <a href={mapUrl(loc)} target="_blank" rel="noreferrer">Open in maps</a></p>;
 };
 
 const Messages = ({ s }: { s: Session }) => {
@@ -147,7 +147,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 	const extras = plan?.stops.filter((p) => p.optional).length ?? 0;
 	const minutes = plan ? planMinutes(pkg, plan) : 0;
 	const cards = (p: typeof state.path[number], list = p.stop.challenges) => list.map((c) => (
-		<ChallengeCard key={c.id} challenge={c} state={state.challenges.get(c.id)!} stopId={p.stop.id} session={session} settings={settings} photos={photos} locked={locked || p.left} />
+		<ChallengeCard key={c.id} challenge={c} point={p.stop.points?.find((x) => x.id === c.pointId)} state={state.challenges.get(c.id)!} stopId={p.stop.id} session={session} settings={settings} photos={photos} locked={locked || p.left} />
 	));
 
 	return (
@@ -204,7 +204,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 						{cur.taken && cur.stop.gate && !cur.revealed && cards(cur, [cur.stop.gate])}
 						{cur.revealed && (
 							<>
-								<div className="card stop"><h2>{cur.stop.title}</h2><Where loc={cur.stop.location} />{cur.stop.image && <img src={cur.stop.image} alt="" crossOrigin="anonymous" />}<Prose text={cur.stop.body} /></div>
+								<div className="card stop"><h2>{cur.stop.title}</h2><Where loc={cur.stop.location} />{(cur.stop.points ?? []).length > 0 && <ul>{cur.stop.points.map((p) => <li key={p.id}><a href={mapUrl(p)} target="_blank" rel="noreferrer">{p.name}</a></li>)}</ul>}{cur.stop.image && <img src={cur.stop.image} alt="" crossOrigin="anonymous" />}<Prose text={cur.stop.body} /></div>
 								{cards(cur)}
 								{cur.ready && !locked && (
 									<div className="card">

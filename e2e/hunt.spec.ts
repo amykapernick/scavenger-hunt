@@ -299,27 +299,30 @@ test('find places, then build a route from them', async ({ browser }) => {
 	await expect(org.getByText('Fremantle · 1 The Terrace, Fremantle')).toBeVisible();
 
 	await org.locator('label', { hasText: 'Import' }).locator('input').setInputFiles({ name: 'l.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify([
-		{ name: 'Markets', lat: -32.056, lng: 115.7496, tags: ['Food'] }, { name: 'Zoo', lat: -31.977, lng: 115.8546 }, { name: 'Mystery', notes: 'Check the location: unknown.' },
+		{ name: 'Markets', lat: -32.056, lng: 115.7496, tags: ['Food'] }, { name: 'Zoo', lat: -31.977, lng: 115.8546 }, { name: 'Mystery', notes: 'Check the location: unknown.' }, { name: 'Park', lat: -31.96, lng: 115.84, points: [{ name: 'Lookout', lat: -31.959, lng: 115.844 }, { name: 'Memorial' }] }, { name: 'Twice' }, { name: 'Twice', tags: ['Food'] },
 	])) });
-	await expect(org.getByText('Added 3 locations.')).toBeVisible();
+	await expect(org.getByText('Added 6 locations.')).toBeVisible();
 	await org.getByRole('checkbox', { name: /to add a location to or check/ }).check();
-	await expect(org.getByText('1 location', { exact: true })).toBeVisible();
+	await expect(org.getByText('3 locations', { exact: true })).toBeVisible();
 
 	await org.getByRole('link', { name: 'Routes' }).click();
 	await org.getByRole('button', { name: 'Add a route' }).click();
 	await org.getByRole('button', { name: 'Start from scratch' }).click();
 	await org.getByRole('button', { name: 'Add from your locations' }).click();
 	await org.getByRole('button', { name: 'Select all shown' }).click();
-	await org.getByRole('button', { name: 'Add 4 stops' }).click();
+	await org.getByRole('checkbox', { name: /Just Lookout/ }).check();
+	await org.getByRole('button', { name: 'Add 8 stops' }).click();
 	await expect(org.getByText(/About 2\d km in this order|About 1\d km in this order/)).toBeVisible();
 	await org.getByText(/Fremantle Prison 0 challenges/).click();
 	await expect(org.getByRole('checkbox', { name: 'History' })).toBeChecked();
 	await expect(org.getByText('✓ Saved')).toBeVisible();
 
 	// One stop could be in two places, another is just an idea: settled on the hunt
+	await org.getByText(/Park 0 challenges/).click();
+	await expect(org.getByRole('textbox', { name: 'Point 2' })).toHaveValue('Memorial');
 	const route = { format: 'scavenger-hunt-route', formatVersion: 1, route: { name: 'Ideas', settings: { flow: 'fixed' }, stops: [
 		{ id: 'burger', title: 'Burgers', choose: true, options: [{ name: 'Wembley', lat: -31.94, lng: 115.815 }, { name: 'North Freo', lat: -32.035, lng: 115.753 }] },
-		{ id: 'room', title: 'Escape room', choose: true }, { id: 'end', title: 'End', location: { name: 'City', lat: -31.953, lng: 115.857 } },
+		{ id: 'room', title: 'Escape room', choose: true }, { id: 'risky', title: 'Risky island' }, { id: 'end', points: [{ id: 'p1', name: 'Steps' }], challenges: [{ id: 'c1', kind: 'text', title: 'Count', answers: ['x'], pointId: 'p1' }], title: 'End', location: { name: 'City', lat: -31.953, lng: 115.857 } },
 	] } };
 	await org.getByRole('link', { name: 'Routes', exact: true }).click();
 	await org.getByRole('button', { name: 'Add a route' }).click();
@@ -344,6 +347,9 @@ test('find places, then build a route from them', async ({ browser }) => {
 	await org.getByRole('button', { name: /1 The Terrace/ }).click();
 	await expect(org.getByLabel('Place for Burgers').locator('option').first()).toHaveText(/Automatic: North Freo/);
 	await org.getByLabel('Place for Escape room').selectOption('leave-out');
+	await org.getByRole('checkbox', { name: 'Risky island' }).click();
+	await expect(org.getByRole('checkbox', { name: 'Risky island' })).not.toBeChecked();
+	await expect(org.getByRole('checkbox', { name: 'Steps (1 challenge)' })).toBeChecked();
 	await shot(org, 'places');
 	await expect(org.getByRole('tab', { name: 'Places', exact: true })).toBeVisible();
 	await org.getByRole('button', { name: 'Open the hunt' }).click();
@@ -352,6 +358,8 @@ test('find places, then build a route from them', async ({ browser }) => {
 	await p.getByRole('button', { name: 'Start the hunt' }).click();
 	await expect(p.getByText('📍 North Freo')).toBeVisible();
 	await expect(p.getByText('Stop 1 of 2')).toBeVisible();
+	await p.getByRole('button', { name: 'Continue to the next clue' }).click();
+	await expect(p.locator('article').getByText('📍 Steps')).toBeVisible();
 });
 
 test('practice hunt works and phones don’t scroll sideways', async ({ page }) => {

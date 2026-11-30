@@ -81,7 +81,7 @@ const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route
 				<legend>2. At the stop</legend>
 				{locations.length > 0 && <Select label="Fill from your locations" value="" onChange={(id) => { const l = locations.find((x) => x.id === id); if (l) onChange(fromLocation(l, s, route)); }} options={[['', 'Choose a location…'], ...locations.map((l): [string, string] => [l.id, l.tags.length ? `${l.name} (${l.tags.join(', ')})` : l.name])]} />}
 				<Check label="The place is settled for each hunt" help="For an idea, or somewhere with several places." checked={s.choose} onChange={(choose) => set({ choose })} />
-				{s.choose ? <OptionList value={s.options} onChange={(options) => set({ options })} query={s.location.name || s.title} near={route.stops.map(pointOf).find((p) => !!p)} /> : <>
+				{s.choose ? <OptionList kind="options" locations={locations} value={s.options} onChange={(options) => set({ options })} query={s.location.name || s.title} near={route.stops.map(pointOf).find((p) => !!p)} /> : <>
 				<PlaceLookup query={s.location.name || s.title} near={route.stops.map(pointOf).find((p) => !!p)} onPick={(p) => set({ title: s.title || p.name, location: { name: s.location.name || p.name, address: p.address || s.location.address, lat: p.lat, lng: p.lng } })} />
 				<div className="grid">
 					<Text label="Place name" value={s.location.name} onChange={(name) => set({ location: { ...s.location, name } })} />
@@ -89,7 +89,8 @@ const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route
 					<Num label="Latitude" step="any" value={s.location.lat ?? null} onChange={(lat) => set({ location: { ...s.location, lat } })} />
 					<Num label="Longitude" step="any" value={s.location.lng ?? null} onChange={(lng) => set({ location: { ...s.location, lng } })} />
 				</div>
-				<MapLink lat={s.location.lat} lng={s.location.lng} /></>}
+				<MapLink lat={s.location.lat} lng={s.location.lng} />
+				<OptionList kind="points" locations={locations} value={s.points} onChange={(points) => set({ points, challenges: s.challenges.map((c) => c.pointId && !points.some((p) => p.id === c.pointId) ? { ...c, pointId: undefined } : c) })} query={s.location.name || s.title} near={pointOf(s)} /></>}
 				<Num label="Minutes there" min={1} value={s.durationMin} onChange={(v) => set({ durationMin: v && v > 0 ? Math.round(v) : null })} />
 				<Text label="Story or instructions" area value={s.body} onChange={(body) => set({ body })} />
 				<ImageField label="Image" value={s.image} onChange={(image) => set({ image })} />
@@ -100,6 +101,7 @@ const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route
 					<details key={c.id} className="card inset">
 						<summary>{c.title || 'Untitled challenge'} <small>{KINDS.find(([k]) => k === c.kind)![1]}{c.required ? '' : ' · bonus'}</small></summary>
 						<Reorder i={i} n={s.challenges.length} name={c.title || 'challenge'} onMove={(by) => set({ challenges: move(s.challenges, i, by) })} onRemove={() => set({ challenges: s.challenges.filter((x) => x.id !== c.id) })} />
+						{s.points.length > 0 && !s.choose && <Select label="Where" value={c.pointId ?? ''} onChange={(v) => set({ challenges: s.challenges.map((x) => x.id === c.id ? { ...x, pointId: v || undefined } : x) })} options={[['', 'Anywhere at this stop'], ...s.points.map((p): [string, string] => [p.id!, p.name || 'Unnamed point'])]} />}
 						<ChallengeEditor value={c} onChange={(v) => set({ challenges: s.challenges.map((x) => x.id === c.id ? v : x) })} />
 					</details>
 				))}

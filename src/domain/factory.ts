@@ -9,8 +9,11 @@ export const randomCode = (n = 8) => {
 };
 
 export const defaultSettings = (): RouteSettings => ({
-	flow: 'fixed', pinLastStop: true, scoring: 'points', wrongPenalty: 0, hintPenaltySec: 120, skipPenaltySec: 600, allowSkip: true, askLocation: false,
+	flow: 'fixed', pinLastStop: true, scoring: 'points', wrongPenalty: 0, hintPenaltySec: 120, skipPenaltySec: 600, allowSkip: true, askLocation: false, personalise: 'off', stopCount: null,
 });
+
+export const INTERESTS = ['Sightseeing', 'Food', 'Drink', 'Exploring', 'Activities', 'Walking', 'History', 'Nature', 'Art', 'Animals', 'Shopping', 'Photo spots'];
+export const NEEDS = ['Child friendly', 'Low walking', 'Step-free', 'Dog friendly', 'Alcohol-free', 'Free entry', 'Toilets nearby', 'Indoors'];
 
 export const newChallenge = (kind: ChallengeKind = 'text'): Challenge => {
 	const base = { id: uid(), title: '', prompt: '', points: 10, required: true, hints: [] };
@@ -25,12 +28,12 @@ export const newChallenge = (kind: ChallengeKind = 'text'): Challenge => {
 };
 
 export const newStop = (): Stop => ({
-	id: uid(), title: '', clue: '', gate: null, location: { name: '' }, body: '', challenges: [], outro: '', next: { type: 'next' },
+	id: uid(), title: '', clue: '', gate: null, location: { name: '' }, body: '', challenges: [], outro: '', next: { type: 'next' }, region: '', durationMin: null, mustDo: false, interests: [], needs: [],
 });
 
 export const newRoute = (name = 'New route'): RouteContent => ({
 	name, description: '', theme: { primary: '#275942', accent: '#ffb52e', background: '#f6f3e9', emoji: '🧭' },
-	settings: defaultSettings(), stops: [], finishMessage: 'You made it! Well played.',
+	settings: defaultSettings(), interests: [...INTERESTS], needs: [...NEEDS], stops: [], finishMessage: 'You made it! Well played.',
 });
 
 /** Copy with new ids throughout, so QR codes and progress never clash with the original. */
@@ -61,6 +64,7 @@ export const cloneRoute = (r: RouteContent, name?: string, newCodes = false): Ro
 const str = (v: unknown, d = '') => typeof v === 'string' ? v : d;
 const num = (v: unknown, d = 0) => typeof v === 'number' && Number.isFinite(v) ? v : d;
 const arr = (v: unknown): any[] => Array.isArray(v) ? v : [];
+const texts = (v: unknown) => [...new Set(arr(v).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, 40)).filter(Boolean))].slice(0, 40);
 const colour = (v: unknown, d: string) => /^#[0-9a-f]{6}$/i.test(str(v)) ? str(v) : d;
 const image = (v: unknown) => /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/]|data:image\/(png|jpeg|webp|gif);base64,)/.test(str(v)) ? str(v) : undefined;
 
@@ -104,8 +108,12 @@ export const parseRouteFile = (input: unknown): RouteContent => {
 			flow: ['fixed', 'rotated', 'branching'].includes(s.flow) ? s.flow : 'fixed',
 			scoring: ['points', 'time', 'none'].includes(s.scoring) ? s.scoring : 'points',
 			pinLastStop: s.pinLastStop !== false, allowSkip: s.allowSkip !== false, askLocation: s.askLocation === true,
+			personalise: ['auto', 'approve'].includes(s.personalise) ? s.personalise : 'off',
+			stopCount: Number.isInteger(s.stopCount) && s.stopCount > 0 ? s.stopCount : null,
 			wrongPenalty: num(s.wrongPenalty), hintPenaltySec: num(s.hintPenaltySec, 120), skipPenaltySec: num(s.skipPenaltySec, 600),
 		},
+		interests: Array.isArray(r.interests) ? texts(r.interests) : base.interests,
+		needs: Array.isArray(r.needs) ? texts(r.needs) : base.needs,
 		stops: r.stops.map((x: any): Stop => {
 			const n = x?.next ?? {};
 			const next: Stop['next'] = n.type === 'goto' ? { type: 'goto', stopId: str(n.stopId) }
@@ -116,6 +124,7 @@ export const parseRouteFile = (input: unknown): RouteContent => {
 				id: str(x?.id) || uid(), title: str(x?.title), clue: str(x?.clue), clueImage: image(x?.clueImage), gate: x?.gate ? readChallenge(x.gate) : null,
 				location: { name: str(x?.location?.name), address: str(x?.location?.address) || undefined, lat: typeof x?.location?.lat === 'number' ? x.location.lat : null, lng: typeof x?.location?.lng === 'number' ? x.location.lng : null },
 				body: str(x?.body), image: image(x?.image), challenges: arr(x?.challenges).map(readChallenge), outro: str(x?.outro), next,
+				region: str(x?.region), durationMin: typeof x?.durationMin === 'number' && x.durationMin > 0 ? x.durationMin : null, mustDo: x?.mustDo === true, interests: texts(x?.interests), needs: texts(x?.needs),
 			};
 		}),
 	};

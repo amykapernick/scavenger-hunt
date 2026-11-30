@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { uid } from '../domain/factory';
 import type { EventPayload, HuntEvent, PlayerEventType } from '../domain/types';
 import { cacheAssets } from './assets';
-import { db, type HuntInfo, type LocalEvent, type Message, type Session } from './db';
+import type { TeamChoices } from '../domain/plan';
+import { db, type HuntInfo, type HuntOptions, type LocalEvent, type Message, type Session } from './db';
 import { ok, playerApi } from './supabase';
 
 const HUNT_COLS = 'id,name,status,started_at,ended_at,settings,results,version_id,starts_at,ends_at';
@@ -23,11 +24,19 @@ const measureClock = async () => {
 	return Date.parse(server) - (t0 + Date.now()) / 2;
 };
 
-export const join = async (code: string, name: string): Promise<string> => {
+interface Joined { player_id: string; team_id: string; hunt_id: string }
+export const join = async (code: string, name: string) => {
 	await ensurePlayer();
-	const r = ok(await playerApi.rpc('join_team', { code, player_name: name })) as { player_id: string; team_id: string; hunt_id: string };
+	return enter(ok(await playerApi.rpc('join_team', { code, player_name: name })) as Joined, name);
+};
+/** Start a new team with a hunt's sign-up code. */
+export const register = async (code: string, team: string, name: string) => {
+	await ensurePlayer();
+	return enter(ok(await playerApi.rpc('register_team', { code, team_name: team, player_name: name })) as Joined, name);
+};
+const enter = async (r: Joined, name: string): Promise<string> => {
 	const [team, hunt, clockOffset] = await Promise.all([
-		playerApi.from('teams').select('name,join_code,start_offset').eq('id', r.team_id).single().then(ok),
+		playerApi.from('teams').select('name,join_code,start_offset,plan').eq('id', r.team_id).single().then(ok),
 		playerApi.from('hunts').select(HUNT_COLS).eq('id', r.hunt_id).single().then(ok),
 		measureClock(),
 	]);
@@ -35,7 +44,7 @@ export const join = async (code: string, name: string): Promise<string> => {
 	await db.sessions.put({
 		teamId: r.team_id, playerId: r.player_id, playerName: name, joinCode: team.join_code, teamName: team.name, startOffset: team.start_offset,
 		hunt: hunt as HuntInfo, pkg: old?.pkg ?? null, mates: old?.mates ?? [], lastSeq: old?.lastSeq ?? 0, clockOffset, lastSync: null,
-		messagesSeenAt: old?.messagesSeenAt ?? null, shareLocation: old?.shareLocation ?? false,
+		messagesSeenAt: old?.messagesSeenAt ?? null, shareLocation: old?.shareLocation ?? false, plan: team.plan, options: old?.options, choices: old?.choices, teamChoices: old?.teamChoices,
 	});
 	// Keep the browser from clearing the hunt to save space.
 	void navigator.storage?.persist?.();
@@ -117,6 +126,23 @@ const pushLocation = async (s: Session) => {
 	await playerApi.from('team_locations').upsert({ player_id: s.playerId, team_id: s.teamId, lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, at: new Date(pos.timestamp).toISOString() });
 };
 
+const syncChoices = async (s: Session) => {
+	const options = ok(await playerApi.rpc('hunt_options', { hid: s.hunt.id })) as HuntOptions;
+	if (options.personalise === 'off') return { options };
+	const mine = (await db.sessions.get(s.teamId))?.choices;
+	if (mine?.dirty) {
+		const { interests, needs, driving } = mine;
+		const { error } = await playerApi.from('player_choices').upsert({ player_id: s.playerId, team_id: s.teamId, interests, needs, driving });
+		if (error) throw new Error(error.message);
+		// Still dirty if they changed something meanwhile.
+		await db.transaction('rw', db.sessions, async () => {
+			const now = (await db.sessions.get(s.teamId))?.choices;
+			if (now && JSON.stringify(now) === JSON.stringify(mine)) await db.sessions.update(s.teamId, { choices: { interests, needs, driving } });
+		});
+	}
+	return { options, teamChoices: ok(await playerApi.rpc('team_choices', { tid: s.teamId })) as TeamChoices };
+};
+
 const doSync = async (teamId: string) => {
 	const s = await db.sessions.get(teamId);
 	if (!s || s.local) return;
@@ -129,13 +155,14 @@ const doSync = async (teamId: string) => {
 	}
 	if (hunt.status !== 'draft') await pushEvents(teamId);
 	const lastSeq = await pullEvents(s);
-	const [mates, messages, team] = await Promise.all([
+	const [mates, messages, team, choices] = await Promise.all([
 		playerApi.from('players').select('id,name').eq('team_id', teamId).order('name').then(ok),
 		playerApi.from('messages').select('*').eq('hunt_id', s.hunt.id).order('created_at').then(ok),
-		playerApi.from('teams').select('name,start_offset').eq('id', teamId).single().then(ok),
+		playerApi.from('teams').select('name,start_offset,plan').eq('id', teamId).single().then(ok),
+		syncChoices(s),
 	]);
 	await db.messages.bulkPut((messages as Message[]).map((m) => ({ ...m, forTeam: teamId })));
-	await db.sessions.update(teamId, { hunt, pkg, lastSeq, clockOffset, mates, teamName: team.name, startOffset: team.start_offset, lastSync: new Date().toISOString() });
+	await db.sessions.update(teamId, { hunt, pkg, lastSeq, clockOffset, mates, teamName: team.name, startOffset: team.start_offset, plan: team.plan, ...choices, lastSync: new Date().toISOString() });
 	if (pkg) void cacheAssets(pkg);
 	void playerApi.rpc('touch_player', { pid: s.playerId }).then(() => undefined, () => undefined);
 	// Slowest last, so a big photo never delays progress reaching teammates.
@@ -183,6 +210,7 @@ export const useSync = (teamId: string, local?: boolean) => useEffect(() => {
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: `team_id=eq.${teamId}` }, go)
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `hunt_id=eq.${s.hunt.id}` }, go)
 			.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'hunts', filter: `id=eq.${s.hunt.id}` }, go)
+			.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'teams', filter: `id=eq.${teamId}` }, go)
 			.subscribe();
 	});
 	return () => {

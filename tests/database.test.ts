@@ -104,6 +104,49 @@ describe.skipIf(!local)('database permissions', () => {
 		const { error } = await a.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' });
 		expect(Number((error as any).statusCode)).toBe(409);
 	});
+	it('keeps each player’s choices private, sharing only the team’s combined', async () => {
+		const a2 = client();
+		await a2.auth.signInAnonymously();
+		const mate = (await a2.rpc('join_team', { code: teamA.join_code, player_name: 'Al' })).data;
+		const mine = { player_id: joinA.player_id, team_id: teamA.id, interests: ['Food'], needs: ['Low walking'], driving: true };
+		expect((await a.from('player_choices').upsert(mine)).error).toBeNull();
+		expect((await a2.from('player_choices').upsert({ ...mine, needs: [] })).error).not.toBeNull();
+		expect((await a.from('player_choices').upsert({ ...mine, team_id: teamB.id })).error).not.toBeNull();
+		expect((await a2.from('player_choices').select()).data).toEqual([]);
+		// The mate hasn't said they'll drive
+		expect((await a2.rpc('team_choices', { tid: teamA.id })).data).toEqual({ interests: { Food: 1 }, needs: ['Low walking'], driving: false });
+		await a2.from('player_choices').upsert({ player_id: mate.player_id, team_id: teamA.id, interests: ['Food', 'Art'], driving: true });
+		expect((await a.rpc('team_choices', { tid: teamA.id })).data).toEqual({ interests: { Food: 2, Art: 1 }, needs: ['Low walking'], driving: true });
+		expect((await b.rpc('team_choices', { tid: teamA.id })).error).not.toBeNull();
+		expect((await org.from('player_choices').select().eq('team_id', teamA.id)).data).toHaveLength(2);
+		await org.from('players').delete().eq('id', mate.player_id);
+	});
+	it('shows choice options to players only, and nothing else about the route', async () => {
+		expect((await a.rpc('hunt_options', { hid: hunt })).data).toEqual({ personalise: 'off', interests: [], needs: [], regions: false });
+		expect((await stranger.rpc('hunt_options', { hid: hunt })).error).not.toBeNull();
+	});
+	it('stops players setting their team’s stops', async () => {
+		await a.from('teams').update({ plan: { stops: [] } }).eq('id', teamA.id);
+		expect((await org.from('teams').select('plan').eq('id', teamA.id).single()).data?.plan).toBeNull();
+	});
+	it('lets teams sign up only with the code', async () => {
+		const c = client();
+		await c.auth.signInAnonymously();
+		const go = (code: string, team_name: string, who = c) => who.rpc('register_team', { code, team_name, player_name: 'Cat' });
+		const code = randomUUID().slice(0, 8).toUpperCase();
+		expect((await go(code, 'New')).error).not.toBeNull();
+		await org.from('hunts').update({ signup_code: code }).eq('id', hunt);
+		expect((await go(code, '   ')).error).not.toBeNull();
+		expect((await go(code, ' a ')).error?.message).toContain('already a team');
+		const made = await go(code.toLowerCase(), 'Cats');
+		expect(made.error).toBeNull();
+		const team = (await c.from('teams').select().single()).data;
+		expect(team).toMatchObject({ id: made.data.team_id, name: 'Cats', hunt_id: hunt });
+		expect(team.join_code).toMatch(/^[2-9A-H]{10}$/);
+		expect((await go(code, 'More cats')).error?.message).toContain('already on a team');
+		await org.from('hunts').update({ signup_code: null }).eq('id', hunt);
+		expect((await go(code, 'Late', stranger)).error).not.toBeNull();
+	});
 	it('cleans up photos, locations and messages but keeps names and progress', async () => {
 		expect((await a.rpc('clean_hunt', { hid: hunt })).error).not.toBeNull();
 		expect((await org.rpc('clean_hunt', { hid: hunt })).error?.message).toContain('End the hunt');
@@ -118,6 +161,7 @@ describe.skipIf(!local)('database permissions', () => {
 		expect((await org.from('players').select('name').in('team_id', [teamA.id, teamB.id]).order('name')).data?.map((p) => p.name)).toEqual(['Ann', 'Bob']);
 		expect((await org.from('team_locations').select().eq('team_id', teamA.id)).data).toEqual([]);
 		expect((await org.from('messages').select().eq('hunt_id', hunt)).data).toEqual([]);
+		expect((await org.from('player_choices').select().eq('team_id', teamA.id)).data).toEqual([]);
 		const events = (await org.from('events').select('id').eq('hunt_id', hunt)).data!;
 		expect(events).toHaveLength(before);
 	});

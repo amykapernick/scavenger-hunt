@@ -190,6 +190,93 @@ test('organise, play offline on two phones, and finish', async ({ browser }) => 
 	expect(errors).toEqual([]);
 });
 
+test('teams sign up, and stops match what players chose', async ({ browser }) => {
+	const errors: string[] = [];
+	const org = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
+	watch(org, errors);
+	org.on('dialog', (d) => void d.accept());
+	await org.goto('/admin');
+	await org.getByLabel('Email').fill('owner@example.com');
+	await org.getByLabel('Password').fill('local-test-password');
+	await org.getByRole('button', { name: 'Sign in', exact: true }).click();
+
+	// A shared route file with tagged stops
+	const stop = (id: string, x: object) => ({ id, title: id, clue: `Clue ${id}`, location: { name: '' }, body: `Welcome to ${id}`, challenges: [{ id: `${id}c`, kind: 'text', title: `Task ${id}`, prompt: '', points: 10, required: true, hints: [], answers: ['x'] }], outro: '', next: { type: 'next' }, ...x });
+	const file = (personalise: string) => ({ format: 'scavenger-hunt-route', formatVersion: 1, route: { name: `Matched ${personalise}`, settings: { flow: 'fixed', scoring: 'points', personalise, stopCount: 3 }, stops: [
+		stop('Brewery', { interests: ['Drink'] }), stop('Playground', { interests: ['Activities'], needs: ['Child friendly'] }), stop('Cliffs', { interests: ['Walking'] }), stop('Finish', { mustDo: true, needs: ['Child friendly'] }),
+	] } });
+	const hunt = async (personalise: string) => {
+		await org.getByRole('link', { name: 'Routes' }).click();
+		await org.getByRole('button', { name: 'Add a route' }).click();
+		await org.locator('dialog input[type=file]').setInputFiles({ name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file(personalise))) });
+		await expect(org.getByRole('heading', { name: `Matched ${personalise}` })).toBeVisible();
+		await org.getByRole('button', { name: 'Publish' }).click();
+		await expect(org.getByText('Version 1 ·')).toBeVisible();
+		await org.getByRole('link', { name: 'Hunts', exact: true }).click();
+		await org.getByRole('button', { name: 'New hunt' }).click();
+		await org.getByLabel('Route', { exact: true }).selectOption({ label: `Matched ${personalise}` });
+		await org.getByLabel('Hunt name').fill(`Hunt ${personalise}`);
+		await org.getByRole('button', { name: 'Create hunt' }).click();
+		await org.getByRole('tab', { name: 'Teams' }).click();
+		await org.getByRole('button', { name: 'Let teams sign up' }).click();
+		return (await org.locator('section code').first().textContent())!;
+	};
+	const signUp = async (code: string, team: string) => {
+		const p = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+		watch(p, errors);
+		await p.goto(`/signup/${code}`);
+		await p.getByLabel('Team name').fill(team);
+		await p.getByLabel('Your name').fill('Cat');
+		await p.getByRole('button', { name: 'Create team' }).click();
+		await expect(p.getByText('You’re in')).toBeVisible();
+		return p;
+	};
+
+	// Automatic: choose before it opens, then play
+	const p = await signUp(await hunt('auto'), 'Families');
+	await p.getByRole('checkbox', { name: 'Child friendly' }).check();
+	await p.getByRole('checkbox', { name: 'Drink' }).check();
+	await shot(p, 'choices');
+	await expect(org.getByLabel('Team name')).toHaveValue('Families', { timeout: 50_000 });
+	await org.getByRole('button', { name: 'Open the hunt' }).click();
+	await expect(p.getByText('2 stops, plus 1 optional')).toBeVisible({ timeout: 40_000 });
+	await p.getByRole('button', { name: 'Start the hunt' }).click();
+	await expect(p.getByRole('heading', { name: 'Optional stop' })).toBeVisible();
+	await expect(p.getByText('May not suit: child friendly')).toBeVisible();
+	await expect(p.getByText('Clue Brewery')).toBeHidden();
+	await shot(p, 'optional');
+	expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	await p.getByRole('button', { name: 'Pass' }).click();
+	await expect(p.getByText('Welcome to Playground')).toBeVisible();
+	await answer(p, 'Task Playground', 'x');
+	await p.getByRole('button', { name: 'Continue to the next clue' }).click();
+	await answer(p, 'Task Finish', 'x');
+	await p.getByRole('button', { name: 'Finish the hunt' }).click();
+	await expect(p.locator('.celebrate').getByText('20 points · 100%')).toBeVisible();
+	await org.getByRole('tab', { name: 'Progress' }).click();
+	await expect(org.getByText('100% of 20')).toBeVisible({ timeout: 50_000 });
+
+	// Approval: the team waits for the organiser's list
+	const q = await signUp(await hunt('approve'), 'Walkers');
+	await q.getByRole('checkbox', { name: 'Walking', exact: true }).check();
+	await expect(org.getByLabel('Team name')).toHaveValue('Walkers', { timeout: 50_000 });
+	await org.getByRole('button', { name: 'Open the hunt' }).click();
+	await expect(q.getByText('organiser is choosing your stops')).toBeVisible({ timeout: 40_000 });
+	await expect(org.getByText('1 team needs its stops approved')).toBeVisible();
+	await org.getByRole('button', { name: 'Stops for Walkers' }).click();
+	await expect(org.getByRole('dialog').getByText('Walking', { exact: true })).toBeVisible();
+	await shot(org, 'plan');
+	await org.getByRole('button', { name: 'Remove Brewery' }).click();
+	await org.getByRole('button', { name: '+ Playground' }).click();
+	await org.getByRole('button', { name: 'Move Playground up' }).click();
+	await org.getByRole('button', { name: 'Approve these stops' }).click();
+	await expect(q.getByRole('button', { name: 'Start the hunt' })).toBeVisible({ timeout: 40_000 });
+	await q.getByRole('button', { name: 'Start the hunt' }).click();
+	await expect(q.getByText('Welcome to Cliffs')).toBeVisible();
+	await expect(q.getByText('Stop 1 of 3')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('practice hunt works and phones don’t scroll sideways', async ({ page }) => {
 	await page.goto('/');
 	await shot(page, 'home');

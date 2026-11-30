@@ -26,6 +26,7 @@ const page = (el: ReactNode) => <Boundary><Suspense fallback={<main className="p
 const router = createBrowserRouter([
 	{ path: '/', element: page(<Home />) },
 	{ path: '/join/:code', element: page(<Home />) },
+	{ path: '/signup/:code', element: page(<Home signup />) },
 	{ path: '/play/:teamId', element: page(<Play />) },
 	{ path: '/admin/*', element: page(<Admin />) },
 	{ path: '/code/*', element: page(<main className="page"><h1>You found a code!</h1><p>Open your hunt and scan this with the Scan button in the challenge.</p><Link to="/">Open the app</Link></main>) },

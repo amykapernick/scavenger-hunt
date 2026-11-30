@@ -1,6 +1,7 @@
 import { compileRoute, validateRoute } from '../domain/compile';
 import { cloneRoute, mapImages, newRoute, parseRouteFile, randomCode, toRouteFile, uid } from '../domain/factory';
-import type { EventPayload, HuntEvent, OrganiserEventType, PlayerPackage, RouteContent, RouteFile, RouteSettings } from '../domain/types';
+import type { TeamChoices } from '../domain/plan';
+import type { EventPayload, HuntEvent, OrganiserEventType, Plan, PlayerPackage, RouteContent, RouteFile, RouteSettings } from '../domain/types';
 import type { HuntInfo } from '../lib/db';
 import { shrinkImage } from '../lib/assets';
 import { adminApi as api, ok } from '../lib/supabase';
@@ -8,10 +9,10 @@ import { templates } from '../lib/templates';
 
 export interface RouteRow { id: string; name: string; draft: RouteContent; archived_at: string | null; created_at: string; updated_at: string }
 export interface VersionRow { id: string; route_id: string; version: number; created_at: string }
-export interface HuntRow extends HuntInfo { route_id: string; archived_at: string | null; created_at: string }
-export interface TeamRow { id: string; hunt_id: string; name: string; join_code: string; start_offset: number }
+export interface HuntRow extends HuntInfo { route_id: string; signup_code: string | null; archived_at: string | null; created_at: string }
+export interface TeamRow { id: string; hunt_id: string; name: string; join_code: string; start_offset: number; plan: Plan | null }
 export interface PlayerRow { id: string; team_id: string; name: string; last_seen: string }
-export interface LocationRow { id: string; name: string; address: string; notes: string; lat: number | null; lng: number | null; tags: string[] }
+export interface LocationRow { id: string; name: string; address: string; notes: string; lat: number | null; lng: number | null; tags: string[]; region: string; duration_min: number | null }
 
 // Routes
 export const listRoutes = async () => ok(await api.from('routes').select('id,name,archived_at,created_at,updated_at').order('updated_at', { ascending: false })) as Omit<RouteRow, 'draft'>[];
@@ -86,7 +87,7 @@ export const importLocations = async (data: unknown) => {
 		const name = text(x?.name).trim();
 		if (!name || have.has(name.toLowerCase())) continue;
 		have.add(name.toLowerCase());
-		rows.push({ name, address: text(x.address), notes: text(x.notes), lat: typeof x.lat === 'number' ? x.lat : null, lng: typeof x.lng === 'number' ? x.lng : null, tags: Array.isArray(x.tags) ? x.tags.filter((t): t is string => typeof t === 'string') : [] });
+		rows.push({ name, address: text(x.address), notes: text(x.notes), lat: typeof x.lat === 'number' ? x.lat : null, lng: typeof x.lng === 'number' ? x.lng : null, tags: Array.isArray(x.tags) ? x.tags.filter((t): t is string => typeof t === 'string') : [], region: text(x.region), duration_min: typeof x.duration_min === 'number' ? Math.round(x.duration_min) : null });
 	}
 	if (rows.length) ok(await api.from('locations').insert(rows));
 	return rows.length;
@@ -132,6 +133,7 @@ export const cleanHunt = async (huntId: string) => {
 };
 export const listTeams = async (huntId: string) => ok(await api.from('teams').select('*').eq('hunt_id', huntId).order('created_at')) as TeamRow[];
 export const addTeam = async (hunt_id: string, name: string, start_offset: number) => { ok(await api.from('teams').insert({ hunt_id, name, start_offset, join_code: randomCode() })); };
+export const teamChoices = async (tid: string) => ok(await api.rpc('team_choices', { tid })) as TeamChoices;
 export const updateTeam = async (id: string, patch: Partial<TeamRow>) => { ok(await api.from('teams').update(patch).eq('id', id)); };
 export const deleteTeam = async (id: string) => { ok(await api.from('teams').delete().eq('id', id)); };
 export const listPlayers = async (teamIds: string[]) => teamIds.length ? ok(await api.from('players').select('id,team_id,name,last_seen').in('team_id', teamIds).order('name')) as PlayerRow[] : [];

@@ -53,6 +53,21 @@ Supabase pauses free projects after about a week without use, so check it's awak
 
 A hunt's **start time** hides everything until then, even on phones that have already downloaded it. Its **finish time** is a guide to when to be back, and nobody is cut off.
 
+## Match stops to players
+
+A route or hunt can build each team's stops from what its players choose (Settings › Match stops to players).
+
+- Players pick **interests** (food, history…) and **needs** (child friendly, low walking…). Each route has its own editable lists.
+- On each stop, tick the interests it matches and the needs it suits, and set a region and how long to allow. Tags on saved locations fill these in.
+- Suitable stops are ranked by shared interests, up to the number you set, and must-dos are included. If too few clearly suit a team, others are offered as **optional**, saying what may not suit, and the team decides.
+- Teams stay in one region unless everyone says they don't mind driving.
+- Stops settle when the team starts, or after you approve them. Teams are ranked by percentage of their own possible points. Passing on an optional stop costs nothing.
+- Needs can be personal: teammates only get the team's combined choices. Organisers can see each player's.
+
+Branching routes can't be matched.
+
+To let teams sign themselves up, use Teams › **Let teams sign up** and share the code or the QR code on the Print page.
+
 ## Share routes
 
 - **Share link**: copies the route as it is now to a public address. Paste it under Routes › Add a route on any install.

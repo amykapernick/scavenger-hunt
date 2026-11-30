@@ -7,7 +7,9 @@ import { db, type Session } from '../lib/db';
 import { record, syncTeam, useSync } from '../lib/sync';
 import { Button, Check, formatTime, Notice, Prose } from '../ui/kit';
 import { themeVars } from '../ui/theme';
+import { buildPlan, knownTags, noChoices, personalised, planMinutes, withOwn } from '../domain/plan';
 import ChallengeCard from './ChallengeCard';
+import Choices from './Choices';
 import InstallPrompt from './InstallPrompt';
 import MyPhotos from './MyPhotos';
 
@@ -76,7 +78,7 @@ const Header = ({ s, pkg, state, settings }: { s: Session; pkg: PlayerPackage; s
 		{pkg.theme.logo ? <img className="logo" src={pkg.theme.logo} alt="" crossOrigin="anonymous" /> : <span className="emoji" aria-hidden>{pkg.theme.emoji}</span>}
 		<div>
 			<h1>{s.local ? pkg.name : s.hunt.name}</h1>
-			<p>{s.teamName}{settings.scoring === 'points' && state.startedAt ? ` · ${state.score} points` : ''}</p>
+			<p>{s.teamName}{settings.scoring === 'points' && state.startedAt ? ` · ${state.score} points${state.percent !== null ? ` (${state.percent}%)` : ''}` : ''}</p>
 		</div>
 		{s.hunt.ends_at && !state.finishedAt && <span className="chip">🏁 Back by {clock(s.hunt.ends_at)}</span>}
 	</header>
@@ -88,7 +90,7 @@ const Results = ({ s }: { s: Session }) => s.hunt.results?.length ? (
 		<ol className="results">{s.hunt.results.map((r) => (
 			<li key={r.team_id} className={r.team_id === s.teamId ? 'is-us' : ''}>
 				<span>{r.rank ?? '•'}</span><strong>{r.name}</strong>
-				<span>{s.hunt.settings.scoring === 'time' || (!s.hunt.settings.scoring && s.pkg?.settings.scoring === 'time') ? (r.seconds === null ? 'Not finished' : formatTime(r.seconds)) : r.rank === null ? '' : `${r.score} pts`}</span>
+				<span>{s.hunt.settings.scoring === 'time' || (!s.hunt.settings.scoring && s.pkg?.settings.scoring === 'time') ? (r.seconds === null ? 'Not finished' : formatTime(r.seconds)) : r.rank === null ? '' : `${r.score} pts${r.percent != null ? ` · ${r.percent}%` : ''}`}</span>
 			</li>
 		))}</ol>
 	</section>
@@ -105,7 +107,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 	const end = usePassed(session?.hunt.ends_at, session?.clockOffset ?? 0);
 	const pkg = session?.pkg;
 	const settings = useMemo(() => pkg && { ...pkg.settings, ...session!.hunt.settings }, [pkg, session]);
-	const state = useMemo(() => pkg && settings && events ? computeTeam(pkg, settings, { startOffset: session!.startOffset, huntEndedAt: session!.hunt.ended_at }, events) : null, [pkg, settings, events, session]);
+	const state = useMemo(() => pkg && settings && events ? computeTeam(pkg, settings, { startOffset: session!.startOffset, huntEndedAt: session!.hunt.ended_at, plan: session!.plan }, events) : null, [pkg, settings, events, session]);
 
 	if (session === undefined || !events) return <main className="page"><p>Loading…</p></main>;
 	if (session === null) return <main className="page"><h1>Team not found</h1><p>This phone hasn’t joined that team. <Link to="/">Enter your team code</Link>.</p></main>;
@@ -116,7 +118,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 				<p className="big">You’re in <strong>{session.teamName}</strong>!</p>
 				{session.hunt.starts_at && <p>Starts {clock(session.hunt.starts_at)}{session.hunt.ends_at && `, back by ${clock(session.hunt.ends_at)}`}</p>}
 				<p>{session.hunt.status === 'draft' ? 'The hunt hasn’t opened yet. Keep this page open, or come back with signal when it’s time to start.' : 'Downloading the hunt. Stay online for a moment.'}</p>
-				<InstallPrompt /><TeamList s={session} /><SyncBar s={session} />
+				<InstallPrompt /><Choices s={session} /><TeamList s={session} /><SyncBar s={session} />
 			</main>
 		);
 	}
@@ -124,7 +126,13 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 	const waiting = !session.local && !!session.hunt.starts_at && !start.passed;
 	const locked = ended || waiting;
 	const cur = state.current;
-	const past = state.path.filter((p) => p !== cur);
+	const past = state.path.filter((p) => p !== cur && p.taken !== false);
+	const onPath = state.path.filter((p) => p.taken !== false).length;
+	const mode = personalised(settings);
+	const needsApproval = mode === 'approve' && !session.plan && !session.local;
+	const plan = mode === 'off' ? null : session.plan ?? buildPlan(pkg, settings, session.choices?.dirty ? withOwn(session.teamChoices ?? noChoices(), session.choices) : session.teamChoices ?? noChoices());
+	const extras = plan?.stops.filter((p) => p.optional).length ?? 0;
+	const minutes = plan ? planMinutes(pkg, plan) : 0;
 	const cards = (p: typeof state.path[number], list = p.stop.challenges) => list.map((c) => (
 		<ChallengeCard key={c.id} challenge={c} state={state.challenges.get(c.id)!} stopId={p.stop.id} session={session} settings={settings} photos={photos} locked={locked || p.left} />
 	));
@@ -136,6 +144,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 			<main className="page">
 				<Messages s={session} />
 				{ended && !state.finishedAt && <Notice>This hunt has ended.</Notice>}
+				{!state.startedAt && !ended && !(mode === 'approve' && session.plan) && <Choices s={session} />}
 				{waiting && <section className="card"><h2>Starts {clock(session.hunt.starts_at!)}</h2><p className="big">{formatTime(start.left)} to go</p><p>✓ Downloaded to this phone. You can lose signal now and it will still unlock on time.</p></section>}
 				{end.passed && !ended && !state.finishedAt && <Notice>⏰ It’s past the finish time, so start heading back. What you do still counts until the organiser ends the hunt.</Notice>}
 				{!session.local && !ended && <InstallPrompt />}
@@ -148,7 +157,9 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 						<p>✓ Downloaded to this phone, so you can play without signal.</p>
 						<TeamList s={session} />
 						{settings.askLocation && !session.local && <Check label="Share my location with the organiser" help="Only while the app is open. You can turn it off any time." checked={session.shareLocation} onChange={(v) => void db.sessions.update(teamId, { shareLocation: v })} />}
-						<Button tone="accent" onClick={() => void record(session, 'start', {})}>Start the hunt</Button>
+						{plan && !needsApproval && <p><strong>{plan.stops.length - extras} {plan.stops.length - extras === 1 ? 'stop' : 'stops'}{extras ? `, plus ${extras} optional` : ''}</strong>{minutes > 0 && `, about ${formatTime(minutes * 60).replace(/ 00[ms]$/, '')} at the stops`}. Starting fixes your stops for the whole team.</p>}
+						{needsApproval ? <Notice>The organiser is choosing your stops. You’ll be able to start once they’re ready.</Notice>
+							: <Button tone="accent" onClick={() => void record(session, 'start', {}, plan && !session.plan ? { plan } : {})}>Start the hunt</Button>}
 					</section>
 				)}
 
@@ -157,18 +168,27 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 						<span className="emoji" aria-hidden>🎉</span>
 						<h2>Finished!</h2>
 						<Prose text={pkg.finishMessage} />
-						<p className="big">{settings.scoring === 'points' ? `${state.score} points` : settings.scoring === 'time' && state.resultSec !== null ? formatTime(state.resultSec) : ''}</p>
+						<p className="big">{settings.scoring === 'points' ? `${state.score} points${state.percent !== null ? ` · ${state.percent}%` : ''}` : settings.scoring === 'time' && state.resultSec !== null ? formatTime(state.resultSec) : ''}</p>
 						{state.penaltySec > 0 && settings.scoring === 'time' && <p>Includes {formatTime(state.penaltySec)} of penalties</p>}
 					</section>
 				)}
 
 				{cur && !waiting && (
 					<section aria-live="polite">
-						<p className="progress">Stop {state.path.length}{state.totalStops ? ` of ${state.totalStops}` : ''}</p>
-						{(cur.stop.clue || cur.stop.clueImage) && (
+						<p className="progress">Stop {onPath}{state.totalStops ? ` of ${state.totalStops}` : ''}</p>
+						{cur.taken === null && (
+							<div className="card">
+								<h2>Optional stop</h2>
+								<ul>{cur.optional?.flags?.map((f) => <li key={f}>{f}</li>)}</ul>
+								<p>{[knownTags(cur.stop.interests ?? [], pkg.interests ?? []).join(', '), cur.stop.region, cur.stop.durationMin ? `about ${cur.stop.durationMin} min` : ''].filter(Boolean).join(' · ')}</p>
+								<p>Worth up to {[...(cur.stop.gate ? [cur.stop.gate] : []), ...cur.stop.challenges].reduce((n, c) => n + c.points, 0)} points. Passing won’t lower your percentage.</p>
+								{!locked && <div className="actions"><Button tone="accent" onClick={() => void record(session, 'opt', { stopId: cur.stop.id }, { take: true })}>We’ll do it</Button><Button tone="plain" onClick={() => void record(session, 'opt', { stopId: cur.stop.id }, { take: false })}>Pass</Button></div>}
+							</div>
+						)}
+						{cur.taken && (cur.stop.clue || cur.stop.clueImage) && (
 							<div className="card clue"><h2>{cur.revealed ? 'Your clue' : 'Find the next stop'}</h2><Prose text={cur.stop.clue} />{cur.stop.clueImage && <img src={cur.stop.clueImage} alt="Clue" crossOrigin="anonymous" />}</div>
 						)}
-						{cur.stop.gate && !cur.revealed && cards(cur, [cur.stop.gate])}
+						{cur.taken && cur.stop.gate && !cur.revealed && cards(cur, [cur.stop.gate])}
 						{cur.revealed && (
 							<>
 								<div className="card stop"><h2>{cur.stop.title}</h2><Where loc={cur.stop.location} />{cur.stop.image && <img src={cur.stop.image} alt="" crossOrigin="anonymous" />}<Prose text={cur.stop.body} /></div>
@@ -177,7 +197,7 @@ export default function Play({ teamId: given }: { teamId?: string }) {
 									<div className="card">
 										<Prose text={cur.stop.outro} />
 										{cur.stop.challenges.some((c) => !c.required && !state.challenges.get(c.id)!.done) && <p>You still have bonus challenges here. You can’t come back to them.</p>}
-										<Button tone="accent" onClick={() => { void record(session, 'leave', { stopId: cur.stop.id }); window.scrollTo({ top: 0 }); }}>{state.totalStops === state.path.length || cur.stop.next.type === 'finish' ? 'Finish the hunt' : 'Continue to the next clue'}</Button>
+										<Button tone="accent" onClick={() => { void record(session, 'leave', { stopId: cur.stop.id }); window.scrollTo({ top: 0 }); }}>{state.totalStops === onPath || (settings.flow === 'branching' && cur.stop.next.type === 'finish') ? 'Finish the hunt' : 'Continue to the next clue'}</Button>
 									</div>
 								)}
 							</>

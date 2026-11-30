@@ -22,13 +22,13 @@ Players pick what they enjoy and what they need, and each team's stops follow fr
 - Several regions only if everyone on the team doesn't mind driving
 - Branching routes ignore interests
 
-Still to build:
+Done:
 
-- [ ] Interests, needs, regions and durations on locations and stops
-- [ ] Players choose their interests and needs when joining
-- [ ] Build each team's stops from their choices, with optional flagged stops
-- [ ] Organiser can check, change and approve a team's stops
-- [ ] Players can register their own team with a sign-up code
+- [x] Interests, needs, regions and durations on locations and stops
+- [x] Players choose their interests and needs when joining
+- [x] Build each team's stops from their choices, with optional flagged stops
+- [x] Organiser can check, change and approve a team's stops
+- [x] Players can register their own team with a sign-up code
 
 ## Worth adding
 

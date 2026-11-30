@@ -24,6 +24,10 @@ export interface RouteSettings {
 	skipPenaltySec: number;
 	allowSkip: boolean;
 	askLocation: boolean;
+	/** Build each team's stops from their interests and needs. */
+	personalise: 'off' | 'auto' | 'approve';
+	/** Personalised: how many stops each team gets. null = all of them. */
+	stopCount: number | null;
 }
 
 export interface Hint { id: string; text: string; cost: number }
@@ -78,6 +82,13 @@ export interface Stop {
 	challenges: Challenge[];
 	outro: string;
 	next: NextRule;
+	region: string;
+	durationMin: number | null;
+	/** Always included when stops are personalised. */
+	mustDo: boolean;
+	interests: string[];
+	/** Needs this stop suits. Anything not listed counts as possibly unsuitable. */
+	needs: string[];
 }
 
 export interface RouteContent {
@@ -85,6 +96,9 @@ export interface RouteContent {
 	description: string;
 	theme: Theme;
 	settings: RouteSettings;
+	/** What players can choose from. */
+	interests: string[];
+	needs: string[];
 	stops: Stop[];
 	finishMessage: string;
 }
@@ -122,7 +136,10 @@ export type PlayerStop = Omit<Stop, 'gate' | 'challenges'> & {
 };
 export interface PlayerPackage extends Omit<RouteContent, 'stops'> { stops: PlayerStop[] }
 
-export type PlayerEventType = 'start' | 'answer' | 'hint' | 'photo' | 'skip' | 'leave';
+export interface PlanStop { id: string; optional?: boolean; flags?: string[] }
+export interface Plan { stops: PlanStop[] }
+
+export type PlayerEventType = 'start' | 'opt' | 'answer' | 'hint' | 'photo' | 'skip' | 'leave';
 export type OrganiserEventType = 'org_complete' | 'org_skip_stop' | 'org_score' | 'org_review' | 'org_hint';
 export interface HuntEvent {
 	id: string;
@@ -147,4 +164,8 @@ export interface EventPayload {
 	status?: 'approved' | 'rejected';
 	points?: number;
 	text?: string;
+	/** start: the stops this team settled on. */
+	plan?: Plan;
+	/** opt: taking on an optional stop, or passing. */
+	take?: boolean;
 }

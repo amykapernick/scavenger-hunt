@@ -4,15 +4,17 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { parseRouteFile } from '../domain/factory';
 import { db } from '../lib/db';
 import { configured } from '../lib/supabase';
-import { join } from '../lib/sync';
+import { join, register } from '../lib/sync';
 import { templates } from '../lib/templates';
 import { Button, Notice, Text, useAction } from '../ui/kit';
 import { startLocal } from './local';
 
 const NAME_KEY = 'hunt-player-name';
 
-export default function Home() {
+export default function Home({ signup }: { signup?: boolean }) {
 	const { code: given } = useParams();
+	const [creating, setCreating] = useState(!!signup);
+	const [team, setTeam] = useState('');
 	const [code, setCode] = useState(given ?? '');
 	const [name, setName] = useState(localStorage.getItem(NAME_KEY) ?? '');
 	const { busy, error, run } = useAction();
@@ -32,14 +34,16 @@ export default function Home() {
 					e.preventDefault();
 					void run(async () => {
 						localStorage.setItem(NAME_KEY, name.trim());
-						go(`/play/${await join(code, name.trim())}`);
+						go(`/play/${await (creating ? register(code, team.trim(), name.trim()) : join(code, name.trim()))}`);
 					});
 				}}>
-					<h2>Join a team</h2>
-					<Text label="Team code" value={code} onChange={(v) => setCode(v.toUpperCase())} required autoComplete="off" />
+					<h2>{creating ? 'Create a team' : 'Join a team'}</h2>
+					<Text label={creating ? 'Sign-up code' : 'Team code'} value={code} onChange={(v) => setCode(v.toUpperCase())} required autoComplete="off" />
+					{creating && <Text label="Team name" value={team} onChange={setTeam} required maxLength={40} autoComplete="off" />}
 					<Text label="Your name" value={name} onChange={setName} required maxLength={40} autoComplete="nickname" />
 					{error && <Notice tone="error">{error}</Notice>}
-					<Button type="submit" disabled={busy || !code.trim() || !name.trim()}>{busy ? 'Joining…' : 'Join team'}</Button>
+					<Button type="submit" disabled={busy || !code.trim() || !name.trim() || (creating && !team.trim())}>{busy ? 'Joining…' : creating ? 'Create team' : 'Join team'}</Button>
+					<p><button type="button" className="link" onClick={() => setCreating(!creating)}>{creating ? 'Join an existing team instead' : 'Have a sign-up code? Create a team'}</button></p>
 				</form>
 			)}
 			<section className="card">

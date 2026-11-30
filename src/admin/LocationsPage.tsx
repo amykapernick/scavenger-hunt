@@ -16,21 +16,22 @@ export default function LocationsPage() {
 	const list = data?.filter((l) => (!tag || l.tags.includes(tag)) && `${l.name} ${l.address} ${l.notes}`.toLowerCase().includes(q.toLowerCase())) ?? [];
 	return (
 		<>
-			<header className="row"><h1>Locations</h1><span className="actions"><Button onClick={() => open({ name: '', address: '', notes: '', lat: null, lng: null, tags: [] })}>Add a location</Button>
+			<header className="row"><h1>Locations</h1><span className="actions"><Button onClick={() => open({ name: '', address: '', notes: '', lat: null, lng: null, tags: [], region: '', duration_min: null })}>Add a location</Button>
 				<label className="btn btn-plain">Import<input type="file" accept=".json,application/json" className="visually-hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void act.run(async () => { setNote(`Added ${await api.importLocations(JSON.parse(await f.text()))} locations.`); await reload(); }); e.target.value = ''; }} /></label></span></header>
 			<p>Places you can drop into any route.</p>
 			{(error || act.error) && <Notice tone="error">{error ?? act.error}</Notice>}
 			{note && <Notice tone="good">{note}</Notice>}
 			<div className="grid"><Text label="Search" value={q} onChange={setQ} /><Select label="Tag" value={tag} onChange={setTag} options={[['', 'All'], ...allTags.map((t): [string, string] => [t, t])]} /></div>
 			<p>{list.length} location{list.length === 1 ? '' : 's'}</p>
-			<ul className="list">{list.map((l) => <li key={l.id} className="card row"><span><strong>{l.name}</strong> {l.tags.map((t) => <span key={t} className="chip">{t}</span>)}<br /><small>{l.address}</small></span><Button tone="plain" onClick={() => open(l)} aria-label={`Edit ${l.name}`}>Edit</Button></li>)}</ul>
+			<ul className="list">{list.map((l) => <li key={l.id} className="card row"><span><strong>{l.name}</strong> {l.tags.map((t) => <span key={t} className="chip">{t}</span>)}<br /><small>{[l.region, l.address, l.duration_min && `${l.duration_min} min`].filter(Boolean).join(' · ')}</small></span><Button tone="plain" onClick={() => open(l)} aria-label={`Edit ${l.name}`}>Edit</Button></li>)}</ul>
 			{edit && (
 				<Modal title={edit.id ? 'Edit location' : 'Add a location'} onClose={() => setEdit(null)}>
 					<form className="stack" onSubmit={(e) => { e.preventDefault(); void act.run(async () => { await api.saveLocation({ ...edit, tags: tags.split(',').map((t) => t.trim()).filter(Boolean) }); setEdit(null); await reload(); }); }}>
 						<Text label="Name" required value={edit.name ?? ''} onChange={(name) => setEdit({ ...edit, name })} />
 						<Text label="Address" value={edit.address ?? ''} onChange={(address) => setEdit({ ...edit, address })} />
 						<div className="grid"><Num label="Latitude" step="any" value={edit.lat ?? null} onChange={(lat) => setEdit({ ...edit, lat })} /><Num label="Longitude" step="any" value={edit.lng ?? null} onChange={(lng) => setEdit({ ...edit, lng })} /></div>
-						<Text label="Tags" help="Separate with commas" value={tags} onChange={setTags} />
+						<div className="grid"><Text label="Region" help="e.g. Fremantle" value={edit.region ?? ''} onChange={(region) => setEdit({ ...edit, region })} /><Num label="Minutes there" min={1} value={edit.duration_min ?? null} onChange={(v) => setEdit({ ...edit, duration_min: v && Math.round(v) })} /></div>
+						<Text label="Tags" help="Interests and needs it suits, separated with commas. Use the same words as your routes, e.g. Food, Child friendly" value={tags} onChange={setTags} />
 						<Text label="Notes (organisers only)" area value={edit.notes ?? ''} onChange={(notes) => setEdit({ ...edit, notes })} />
 						{act.error && <Notice tone="error">{act.error}</Notice>}
 						<div className="actions"><Button type="submit" disabled={act.busy}>Save</Button>{edit.id && <Button tone="danger" onClick={() => { if (confirm(`Delete ${edit.name}? Routes already using it keep their copy.`)) void act.run(async () => { await api.deleteLocation(edit.id!); setEdit(null); await reload(); }); }}>Delete</Button>}</div>

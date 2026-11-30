@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
-import type { HuntEvent, PlayerPackage, RouteSettings } from '../domain/types';
+import type { PlayerChoices, TeamChoices } from '../domain/plan';
+import type { HuntEvent, Plan, PlayerPackage, RouteSettings } from '../domain/types';
 
 export interface HuntInfo {
 	id: string;
@@ -15,7 +16,8 @@ export interface HuntInfo {
 	results: ResultRow[] | null;
 	version_id: string;
 }
-export interface ResultRow { team_id: string; name: string; rank: number | null; score: number; seconds: number | null }
+export interface ResultRow { team_id: string; name: string; rank: number | null; score: number; seconds: number | null; percent?: number | null }
+export interface HuntOptions { personalise: 'off' | 'auto' | 'approve'; interests: string[]; needs: string[]; regions: boolean }
 export interface Mate { id: string; name: string }
 
 /** Everything a phone needs to play with no signal. */
@@ -35,6 +37,12 @@ export interface Session {
 	lastSync: string | null;
 	messagesSeenAt: string | null;
 	shareLocation: boolean;
+	/** The organiser's list of stops for this team. */
+	plan?: Plan | null;
+	options?: HuntOptions;
+	/** This player's choices; dirty until sent. */
+	choices?: PlayerChoices & { dirty?: boolean };
+	teamChoices?: TeamChoices;
 	/** Practice and preview: never leaves the device. */
 	local?: boolean;
 }

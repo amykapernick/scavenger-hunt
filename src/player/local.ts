@@ -1,4 +1,5 @@
 import { compileRoute } from '../domain/compile';
+import { personalised } from '../domain/plan';
 import type { RouteContent } from '../domain/types';
 import { db } from '../lib/db';
 
@@ -11,7 +12,10 @@ export const startLocal = async (key: string, route: RouteContent) => {
 		await db.sessions.delete(teamId);
 	});
 	const pkg = await compileRoute(route);
+	const regions = new Set(route.stops.map((s) => s.region).filter(Boolean)).size > 1;
 	await db.sessions.put({
+		options: { personalise: personalised(route.settings), interests: route.interests, needs: route.needs, regions },
+		choices: { interests: [], needs: [], driving: true, dirty: true }, teamChoices: { interests: {}, needs: [], driving: true },
 		teamId, playerId: 'local', playerName: 'You', joinCode: '', teamName: 'Practice team', startOffset: 0, pkg, mates: [], lastSeq: 0, clockOffset: 0, lastSync: null, messagesSeenAt: null, shareLocation: false, local: true,
 		hunt: { id: 'local', name: route.name, status: 'live', started_at: null, ended_at: null, starts_at: null, ends_at: null, settings: {}, results: null, version_id: 'local' },
 	});

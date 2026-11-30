@@ -60,6 +60,7 @@ export const validateRoute = (r: RouteContent): Problem[] => {
 	if (!r.name.trim()) out.push({ stopId: null, message: 'Give the route a name' });
 	if (!r.stops.length) out.push({ stopId: null, message: 'Add at least one stop' });
 	const ids = new Set(r.stops.map((s) => s.id));
+	if (r.settings.flow === 'branching' && r.settings.personalise !== 'off') out.push({ stopId: null, message: 'Branching routes can’t be personalised. Choose a fixed or rotated order, or turn personalising off' });
 	r.stops.forEach((s, i) => {
 		const add = (message: string) => out.push({ stopId: s.id, message });
 		if (!s.title.trim()) add('Give the stop a title');

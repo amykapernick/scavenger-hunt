@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useParams } from 'react-router';
 import { validateRoute } from '../domain/compile';
 import { newChallenge, newStop } from '../domain/factory';
+import { knownTags } from '../domain/plan';
 import type { NextRule, RouteContent, Stop } from '../domain/types';
 import { startLocal } from '../player/local';
 import Play from '../player/Play';
@@ -43,6 +44,24 @@ const NextEditor = ({ stop, stops, onChange }: { stop: Stop; stops: Stop[]; onCh
 	);
 };
 
+const Tags = ({ legend, all, value, onChange }: { legend: string; all: string[]; value: string[]; onChange: (v: string[]) => void }) => (
+	<fieldset className="choices"><legend>{legend}</legend><div className="pills">{all.map((t) => (
+		<label key={t} className="pill"><input type="checkbox" checked={value.includes(t)} onChange={() => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t])} /><span>{t}</span></label>
+	))}</div></fieldset>
+);
+
+/** Renaming or removing a choice carries through to every stop. */
+const ChoiceList = ({ label, list, onRename, onRemove, onAdd }: { label: string; list: string[]; onRename: (from: string, to: string) => void; onRemove: (t: string) => void; onAdd: (t: string) => void }) => {
+	const [text, setText] = useState('');
+	const taken = (v: string) => list.some((x) => x.toLowerCase() === v.toLowerCase());
+	return (
+		<fieldset><legend>{label}</legend>
+			{list.map((t, i) => <div key={t} className="row"><input aria-label={`${label} ${i + 1}`} defaultValue={t} maxLength={40} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== t && (v.toLowerCase() === t.toLowerCase() || !taken(v))) onRename(t, v); else e.target.value = t; }} /><Button tone="plain" aria-label={`Remove ${t}`} onClick={() => onRemove(t)}>✕</Button></div>)}
+			<form className="answer" onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (v && !taken(v)) { onAdd(v); setText(''); } }}><Text label="Add another" value={text} onChange={setText} maxLength={40} /><Button type="submit" tone="plain" disabled={!text.trim() || taken(text.trim())}>Add</Button></form>
+		</fieldset>
+	);
+};
+
 const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route: RouteContent; locations: api.LocationRow[]; onChange: (s: Stop) => void }) => {
 	const set = (patch: Partial<Stop>) => onChange({ ...s, ...patch });
 	return (
@@ -57,13 +76,14 @@ const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route
 			</fieldset>
 			<fieldset>
 				<legend>2. At the stop</legend>
-				{locations.length > 0 && <Select label="Fill from your locations" value="" onChange={(id) => { const l = locations.find((x) => x.id === id); if (l) set({ title: s.title || l.name, location: { name: l.name, address: l.address || undefined, lat: l.lat, lng: l.lng } }); }} options={[['', 'Choose a location…'], ...locations.map((l): [string, string] => [l.id, l.tags.length ? `${l.name} (${l.tags.join(', ')})` : l.name])]} />}
+				{locations.length > 0 && <Select label="Fill from your locations" value="" onChange={(id) => { const l = locations.find((x) => x.id === id); if (l) set({ title: s.title || l.name, region: l.region || s.region, durationMin: l.duration_min ?? s.durationMin, interests: [...new Set([...s.interests, ...knownTags(l.tags, route.interests)])], needs: [...new Set([...s.needs, ...knownTags(l.tags, route.needs)])], location: { name: l.name, address: l.address || undefined, lat: l.lat, lng: l.lng } }); }} options={[['', 'Choose a location…'], ...locations.map((l): [string, string] => [l.id, l.tags.length ? `${l.name} (${l.tags.join(', ')})` : l.name])]} />}
 				<div className="grid">
 					<Text label="Place name" value={s.location.name} onChange={(name) => set({ location: { ...s.location, name } })} />
 					<Text label="Address" value={s.location.address ?? ''} onChange={(address) => set({ location: { ...s.location, address: address || undefined } })} />
 					<Num label="Latitude" step="any" value={s.location.lat ?? null} onChange={(lat) => set({ location: { ...s.location, lat } })} />
 					<Num label="Longitude" step="any" value={s.location.lng ?? null} onChange={(lng) => set({ location: { ...s.location, lng } })} />
 				</div>
+				<div className="grid"><Text label="Region" help="Keeps nearby stops together" value={s.region} onChange={(region) => set({ region })} /><Num label="Minutes there" min={1} value={s.durationMin} onChange={(v) => set({ durationMin: v && v > 0 ? Math.round(v) : null })} /></div>
 				<Text label="Story or instructions" area value={s.body} onChange={(body) => set({ body })} />
 				<ImageField label="Image" value={s.image} onChange={(image) => set({ image })} />
 			</fieldset>
@@ -77,6 +97,13 @@ const StopEditor = ({ stop: s, route, locations, onChange }: { stop: Stop; route
 					</details>
 				))}
 				<div className="actions">{KINDS.map(([k, label]) => <Button key={k} tone="plain" onClick={() => set({ challenges: [...s.challenges, { ...newChallenge(k), title: label }] })}>+ {label}</Button>)}</div>
+			</fieldset>
+			<fieldset>
+				<legend>Who it suits</legend>
+				<p>Used when the hunt matches stops to players.</p>
+				<Tags legend="Interests" all={route.interests} value={s.interests} onChange={(interests) => set({ interests })} />
+				<Tags legend="Suits people who need" all={route.needs} value={s.needs} onChange={(needs) => set({ needs })} />
+				<Check label="Must-do" help="Every team gets it, though it’s optional for teams it may not suit." checked={s.mustDo} onChange={(mustDo) => set({ mustDo })} />
 			</fieldset>
 			<Text label="After it’s done" help="Shown before they continue." area value={s.outro} onChange={(outro) => set({ outro })} />
 			{route.settings.flow === 'branching' && <NextEditor stop={s} stops={route.stops} onChange={(next) => set({ next })} />}
@@ -176,6 +203,16 @@ export default function RouteEditor() {
 				</div>
 			</details>
 			<details className="card"><summary>Settings</summary><p>Defaults for this route. Each hunt can change them.</p><SettingsForm value={route.settings} onChange={(p) => set({ settings: { ...route.settings, ...p } })} /></details>
+
+			<details className="card"><summary>Interests and needs</summary>
+				<p>What players choose from when the hunt matches stops to them.</p>
+				<div className="grid">{(['interests', 'needs'] as const).map((k) => (
+					<ChoiceList key={k} label={k === 'interests' ? 'Interests' : 'Needs'} list={route[k]}
+						onAdd={(t) => set({ [k]: [...route[k], t] })}
+						onRemove={(t) => set({ [k]: route[k].filter((x) => x !== t), stops: route.stops.map((s) => ({ ...s, [k]: s[k].filter((x) => x !== t) })) })}
+						onRename={(from, to) => set({ [k]: route[k].map((x) => x === from ? to : x), stops: route.stops.map((s) => ({ ...s, [k]: s[k].map((x) => x === from ? to : x) })) })} />
+				))}</div>
+			</details>
 
 			<h2>Stops</h2>
 			{route.stops.map((s, i) => (

@@ -5,6 +5,7 @@ import { checkAnswer, normalise } from '../src/domain/answers';
 import { encipher } from '../src/domain/ciphers';
 import { compileRoute, validateRoute } from '../src/domain/compile';
 import { computeTeam, rankTeams, type TeamContext } from '../src/domain/engine';
+import { buildPlan, noChoices, withOwn } from '../src/domain/plan';
 import { cloneRoute, newChallenge, parseRouteFile, randomCode, toRouteFile } from '../src/domain/factory';
 import type { EventPayload, HuntEvent } from '../src/domain/types';
 
@@ -167,5 +168,98 @@ describe('engine', () => {
 		const b = await play([ev('start', 0)]);
 		const ranked = rankTeams([{ entry: 'b', state: b }, { entry: 'a', state: a }, { entry: 'b2', state: b }], (await compileRoute(route())).settings);
 		expect(ranked.map((r) => [r.entry, r.rank])).toEqual([['a', 1], ['b', 2], ['b2', 2]]);
+	});
+});
+
+describe('personalised stops', () => {
+	const make = async (stopCount: number | null, over = {}) => {
+		const base = parseRouteFile(town);
+		const s = (id: string, x: object) => ({ ...base.stops[0], id, title: id, gate: null, challenges: [{ ...newChallenge('text'), id: `${id}c`, title: id, answers: ['x'] }], next: { type: 'next' as const }, region: '', durationMin: null, mustDo: false, interests: [], needs: [], ...x });
+		base.stops = [
+			s('pub', { interests: ['Drink', 'Food'], needs: ['Low walking'], region: 'Freo' }),
+			s('zoo', { interests: ['Animals'], needs: ['Child friendly'], region: 'City' }),
+			s('cafe', { interests: ['food'], needs: ['Child friendly', 'Low walking'], region: 'Freo' }),
+			s('hill', { interests: ['Walking'], region: 'Hills' }),
+			s('finish', { mustDo: true, needs: ['Child friendly', 'Low walking'] }),
+		];
+		base.settings = { ...base.settings, flow: 'fixed', personalise: 'auto', stopCount, ...over };
+		return compileRoute(base);
+	};
+	const plan = async (count: number | null, choices: object, over = {}) => {
+		const pkg = await make(count, over);
+		return buildPlan(pkg, pkg.settings, { ...noChoices(), driving: true, ...choices }).stops;
+	};
+	const ids = (p: { id: string }[]) => p.map((x) => x.id);
+
+	it('ranks by shared interests, ignoring case, and keeps must-dos', async () => {
+		expect(ids(await plan(3, { interests: { Food: 2, Animals: 1 } }))).toEqual(['pub', 'cafe', 'finish']);
+		expect(ids(await plan(2, { interests: { Animals: 1 } }))).toEqual(['zoo', 'finish']);
+	});
+	it('leaves out unsuitable stops when there are enough', async () => {
+		const p = await plan(3, { needs: ['Child friendly'], interests: { Drink: 5 } });
+		expect(p).toEqual([{ id: 'zoo' }, { id: 'cafe' }, { id: 'finish' }]);
+	});
+	it('tops up with flagged optional stops when there aren’t', async () => {
+		const p = await plan(4, { needs: ['Child friendly', 'Low walking'] });
+		expect(p.filter((x) => !x.optional).map((x) => x.id)).toEqual(['cafe', 'finish']);
+		expect(p.find((x) => x.id === 'pub')).toEqual({ id: 'pub', optional: true, flags: ['May not suit: child friendly'] });
+		expect(p.find((x) => x.id === 'zoo')?.flags).toEqual(['May not suit: low walking']);
+	});
+	it('never makes an unsuitable must-do compulsory', async () => {
+		expect((await plan(3, { needs: ['Dog friendly'] })).every((x) => x.optional)).toBe(true);
+	});
+	it('stays in one region unless everyone drives', async () => {
+		expect(ids(await plan(3, { driving: false }))).toEqual(['pub', 'cafe', 'finish']);
+		const far = await plan(4, { driving: false });
+		expect(far.filter((x) => x.optional)).toEqual([expect.objectContaining({ flags: [expect.stringContaining('Further away')] })]);
+	});
+	it('groups regions together and keeps the finish last', async () => {
+		expect(ids(await plan(null, {}))).toEqual(['pub', 'cafe', 'zoo', 'hill', 'finish']);
+	});
+	it('adds this phone’s unsent choices', () => {
+		expect(withOwn({ interests: { Food: 2 }, needs: ['A'], driving: true }, { interests: ['Food', 'Art'], needs: ['B'], driving: false })).toEqual({ interests: { Food: 2, Art: 1 }, needs: ['A', 'B'], driving: false });
+	});
+
+	const play = async (events: HuntEvent[], c = ctx) => { const pkg = await make(4); return computeTeam(pkg, pkg.settings, c, events); };
+	const made = { stops: [{ id: 'cafe' }, { id: 'pub', optional: true, flags: ['May not suit: child friendly'] }, { id: 'finish' }] };
+	const opt = (take: boolean, min: number) => ev('opt', min, { stop: 'pub' }, { take });
+	const begin = () => [ev('start', 0, {}, { plan: made }), ok('cafec', 1), leave('cafe', 2)];
+
+	it('waits for the team to decide on an optional stop', async () => {
+		const s = await play(begin());
+		expect(s.current).toMatchObject({ stop: { id: 'pub' }, taken: null, revealed: false });
+		expect(s.percent).toBe(50);
+	});
+	it('passing costs nothing and moves on', async () => {
+		const s = await play([...begin(), opt(false, 3), ok('finishc', 4), leave('finish', 5)]);
+		expect(s).toMatchObject({ score: 20, possible: 20, percent: 100, totalStops: 2 });
+		expect(s.finishedAt).not.toBeNull();
+	});
+	it('taking it adds its points to the total', async () => {
+		const s = await play([...begin(), opt(true, 3)]);
+		expect(s.current).toMatchObject({ stop: { id: 'pub' }, taken: true, revealed: true });
+		expect(s).toMatchObject({ possible: 30, percent: 33.3, totalStops: 3 });
+	});
+	it('earliest decision wins, and earliest start fixes the list', async () => {
+		expect((await play([...begin(), opt(true, 4), opt(false, 3)])).current!.stop.id).toBe('finish');
+		const s = await play([ev('start', 1, {}, { plan: { stops: [{ id: 'hill' }] } }), ...begin()]);
+		expect(s.current!.stop.id).toBe('pub');
+	});
+	it('an organiser’s list wins over the phone’s', async () => {
+		expect((await play(begin(), { ...ctx, plan: { stops: [{ id: 'hill' }] } })).current!.stop.id).toBe('hill');
+	});
+	it('organiser skipping an undecided optional stop counts as passing', async () => {
+		expect((await play([...begin(), ev('org_skip_stop', 3, { stop: 'pub' })])).current!.stop.id).toBe('finish');
+	});
+	it('ranks teams with different stops by percentage', async () => {
+		const pkg = await make(4);
+		const small = computeTeam(pkg, pkg.settings, { ...ctx, plan: { stops: [{ id: 'cafe' }] } }, [ev('start', 0), ok('cafec', 1)]);
+		const big = computeTeam(pkg, pkg.settings, { ...ctx, plan: { stops: ['pub', 'zoo', 'cafe', 'hill'].map((id) => ({ id })) } }, [ev('start', 0), ok('pubc', 1), leave('pub', 2), ok('zooc', 3)]);
+		expect(big.score).toBeGreaterThan(small.score);
+		expect(rankTeams([{ entry: 'big', state: big }, { entry: 'small', state: small }], pkg.settings).map((x) => x.entry)).toEqual(['small', 'big']);
+	});
+	it('ignores plans on branching routes', async () => {
+		const pkg = await make(4, { flow: 'branching' });
+		expect(computeTeam(pkg, pkg.settings, ctx, begin()).plan).toBeNull();
 	});
 });
